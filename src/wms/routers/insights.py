@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api", tags=["dashboard & activity"])
 
 
 @router.get("/dashboard")
-def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
+def dashboard(me: User = Depends(current_user), db: Session = Depends(get_db)):
     now = utcnow()
     day_ago = now - timedelta(days=1)
     count = lambda *where: db.scalar(select(func.count()).select_from(Order).where(*where)) or 0  # noqa: E731
@@ -61,6 +61,17 @@ def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
     if low:
         attention.append({"level": "warning", "title": f"{plural(len(low), 'product')} below reorder point",
                           "detail": ", ".join(low[:6]) + ("…" if len(low) > 6 else ""), "link": "/inventory?filter=low"})
+    people_waiting = 0
+    if me.role == "admin":
+        pending = db.scalar(select(func.count()).select_from(User).where(User.approved.is_(False))) or 0
+        resets = db.scalar(select(func.count()).select_from(User).where(User.reset_requested_at.is_not(None))) or 0
+        people_waiting = pending + resets
+        if pending:
+            attention.append({"level": "info", "title": f"{plural(pending, 'account request')} to review",
+                              "detail": "People asked for an account on the sign-up page.", "link": "/users"})
+        if resets:
+            attention.append({"level": "info", "title": f"{plural(resets, 'password reset')} requested",
+                              "detail": "Create a reset link on the Users page and send it to them.", "link": "/users"})
     for a in counting.alerts(db):
         if a["kind"] in ("approvals", "overdue", "variance"):
             attention.append({k: a[k] for k in ("level", "title", "detail", "link")})
@@ -85,6 +96,7 @@ def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
             "drafts": drafts,
             "inventory_accuracy": accuracy["pct"],
             "counts_30d": accuracy["counts"],
+            "people_waiting": people_waiting,
             "counts_open": db.scalar(select(func.count()).select_from(StockCount).where(StockCount.status == "open")) or 0,
         },
         "orders_per_day": [{"day": d.isoformat(), "received": key(d, received), "shipped": key(d, shipped)} for d in days],

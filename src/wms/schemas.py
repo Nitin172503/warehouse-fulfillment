@@ -12,6 +12,31 @@ from .models import AuditEntry, Order, PurchaseOrder, User
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=200)
+    admin: bool = False  # the administrator sign-in page: only admins get in
+
+
+class SignupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=200)
+    note: str | None = Field(default=None, max_length=255)
+
+
+class ForgotIn(BaseModel):
+    email: EmailStr
+
+
+class RedeemIn(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    password: str = Field(min_length=10, max_length=200)
+
+
+class ApproveIn(BaseModel):
+    role: str = Field(default="viewer", pattern="^(viewer|operator|manager|admin)$")
+
+
+class AuthSettingsIn(BaseModel):
+    allow_signup: bool | None = None
 
 
 class PasswordChangeIn(BaseModel):
@@ -23,7 +48,7 @@ class UserCreateIn(BaseModel):
     email: EmailStr
     name: str = Field(min_length=1, max_length=120)
     role: str = Field(pattern="^(viewer|operator|manager|admin)$")
-    password: str = Field(min_length=10, max_length=200)
+    password: str | None = Field(default=None, min_length=10, max_length=200)  # omit to send an invite link instead
 
 
 class UserUpdateIn(BaseModel):
@@ -157,8 +182,17 @@ def iso(dt: datetime | None) -> str | None:
     return dt.isoformat() + "Z" if dt else None
 
 
+def user_status(u: User) -> str:
+    if not u.approved:
+        return "pending"
+    if not u.is_active:
+        return "deactivated"
+    return "active" if u.has_password else "invited"
+
+
 def user_out(u: User) -> dict:
     return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "is_active": u.is_active,
+            "status": user_status(u), "reset_requested_at": iso(u.reset_requested_at),
             "created_at": iso(u.created_at), "last_login_at": iso(u.last_login_at)}
 
 

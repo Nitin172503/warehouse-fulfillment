@@ -64,6 +64,24 @@ imports counts, sets bin capacity, takes sites offline, edits products and runs 
 everything, including users, warehouses and system settings. Enforced on the server; the UI hides what
 you can't do.
 
+### Accounts and sign-in
+
+| Page | Who it's for |
+|---|---|
+| `/login` | Everyone. Links to "Forgot your password?" and "Request an account" |
+| `/admin/login` | Administrators only; anyone else is turned away with a pointer to `/login` |
+| `/signup` | Request an account. An admin approves it on the Users page and picks the role (admins can turn requests off in Settings) |
+| `/forgot` | Asks an admin for a reset link (shown on the Users page and the dashboard) |
+| `/invite/<token>`, `/reset/<token>` | One-time links: choose a password and get signed in |
+
+- **Adding people:** Users → Add user → *Invite link* (they choose their own password) or a temporary password.
+  There's no email service, so the app shows you the link to send yourself. Links work once; invites expire
+  after 7 days and reset links after 24 hours. Only a hash of each link is stored.
+- **Sessions:** changing or resetting a password, or deactivating someone, signs that account out on every
+  device. People can also "Sign out everywhere" from their Account page, and admins can do it for anyone.
+- **Demo mode:** the shared demo accounts (password `warehouse-demo`) can't change or create real
+  administrators, send links for them, or change sign-in settings.
+
 ### Inventory rules
 
 - **Counts can't break promises.** If a count (by a person, a camera or a robot's short pick) leaves a bin

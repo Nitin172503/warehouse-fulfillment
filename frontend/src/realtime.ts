@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 const INVALIDATES: Record<string, string[]> = {
   order: ["orders", "order", "dashboard"],
   stock: ["inventory", "bins", "floor", "products", "movements", "dashboard", "product-detail", "inventory-alerts", "locations"],
+  users: ["users", "dashboard"],
   count: ["counts", "inventory-alerts", "dashboard", "product-detail"],
   job: ["floor", "warehouses", "dashboard", "order"],
   robot: ["floor", "warehouses"],

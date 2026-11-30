@@ -47,7 +47,8 @@ def test_admin_manages_users(admin):
     assert admin.patch(f"/api/users/{me['id']}", json={"role": "viewer"}).status_code == 400
     uid = r.json()["id"]
     assert admin.patch(f"/api/users/{uid}", json={"is_active": False}).json()["is_active"] is False
-    assert admin.post("/api/auth/login", json={"email": "new@example.com", "password": "long-enough-1"}).status_code == 401
+    r = admin.post("/api/auth/login", json={"email": "new@example.com", "password": "long-enough-1"})
+    assert r.status_code == 403 and "deactivated" in r.json()["detail"]
 
 
 def test_login_throttle():

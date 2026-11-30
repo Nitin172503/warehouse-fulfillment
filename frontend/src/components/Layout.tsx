@@ -37,7 +37,7 @@ export function Layout() {
           {link("/products", <Package />, "Products")}
           <div className="nav-group">Oversight</div>
           {link("/activity", <Activity />, "Activity log")}
-          {can("admin") && link("/users", <Users />, "Users")}
+          {can("admin") && link("/users", <Users />, "Users", dash?.kpis.people_waiting)}
           {can("admin") && link("/settings", <Settings />, "Settings")}
         </nav>
         <div className="side-foot">

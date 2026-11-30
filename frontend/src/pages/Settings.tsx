@@ -21,6 +21,12 @@ export function SettingsPage() {
     onSuccess: () => { for (const k of ["inventory-settings", "inventory-alerts", "counts"]) qc.invalidateQueries({ queryKey: [k] }); toast("good", "Settings saved"); },
     onError: (e: Error) => toast("critical", "Couldn't save settings", e.message),
   });
+  const { data: authCfg } = useQuery({ queryKey: ["auth-settings"], queryFn: () => api<{ allow_signup: boolean }>("/api/settings/auth") });
+  const signup = useMutation({
+    mutationFn: (allow: boolean) => patch("/api/settings/auth", { allow_signup: allow }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["auth-settings"] }); qc.invalidateQueries({ queryKey: ["auth-config"] }); toast("good", "Sign-in settings saved"); },
+    onError: (e: Error) => toast("critical", "Couldn't save", e.message),
+  });
   if (error) return <ErrorBox error={error} />;
   if (!form) return <Spinner />;
   const field = (k: keyof InventoryRules, label: string, hint: string, step = 1) => (
@@ -43,6 +49,14 @@ export function SettingsPage() {
           </div>
           <button className="btn primary" disabled={!valid || save.isPending} onClick={() => save.mutate()}>Save</button>
         </div>
+        <div className="stack">
+        <div className="card">
+          <div className="card-head"><h3>Sign-in</h3></div>
+          <label className="chk"><input type="checkbox" checked={!!authCfg?.allow_signup} disabled={!authCfg || signup.isPending}
+            onChange={(e) => signup.mutate(e.target.checked)} /> Let people request an account on the sign-up page</label>
+          <p className="hint" style={{ fontSize: 12, color: "var(--text-muted)" }}>Requests can't sign in until you approve them on the Users page and pick their role.
+            Sign-in pages: <code>/login</code> for everyone, <code>/admin/login</code> for administrators.</p>
+        </div>
         <div className="card">
           <div className="card-head"><h3>Also managed by admins</h3></div>
           <div className="admin-links">
@@ -51,6 +65,7 @@ export function SettingsPage() {
             <Link to="/products"><Package /><div><b>Products</b><span>Catalog, costs, lead times</span></div></Link>
             <Link to="/activity"><Activity /><div><b>Activity log</b><span>Every change by people, robots and agents</span></div></Link>
           </div>
+        </div>
         </div>
       </div>
     </>
