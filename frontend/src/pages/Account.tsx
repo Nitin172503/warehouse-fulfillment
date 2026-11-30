@@ -1,14 +1,24 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { post } from "../api";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { patch, post } from "../api";
+import { useRoleLabels } from "../roles";
+import type { User } from "../types";
 import { useAuth } from "../auth";
 import { useToast } from "../components/Toasts";
 import { PageHead } from "../components/ui";
 import { fmtDateTime } from "../format";
 
 export function AccountPage() {
-  const { user, logout } = useAuth();
+  const { user, logout, adopt } = useAuth();
   const toast = useToast();
+  const qc = useQueryClient();
+  const { roleName } = useRoleLabels();
+  const [name, setName] = useState(user?.name ?? "");
+  const rename = useMutation({
+    mutationFn: () => patch<{ user: User }>("/api/auth/me", { name: name.trim() }),
+    onSuccess: (r) => { adopt(r.user); qc.invalidateQueries(); toast("good", "Name changed"); },
+    onError: (e: Error) => toast("critical", "Couldn't change your name", e.message),
+  });
   const everywhere = useMutation({
     mutationFn: () => post("/api/auth/logout-everywhere"),
     onSuccess: () => logout(),
@@ -30,8 +40,13 @@ export function AccountPage() {
       <div className="cols" style={{ gridTemplateColumns: "1fr 1fr" }}>
         <div className="card">
           <div className="card-head"><h2>Profile</h2></div>
-          <dl className="kv"><dt>Name</dt><dd>{user?.name}</dd><dt>Email</dt><dd>{user?.email}</dd>
-            <dt>Role</dt><dd style={{ textTransform: "capitalize" }}>{user?.role}</dd><dt>Member since</dt><dd>{fmtDateTime(user?.created_at)}</dd>
+          <form className="field" onSubmit={(e) => { e.preventDefault(); rename.mutate(); }}>
+            <label htmlFor="pn">Your name</label>
+            <div className="link-box"><input id="pn" className="input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} style={{ fontFamily: "inherit", fontSize: 14 }} />
+              <button className="btn" disabled={!name.trim() || name.trim() === user?.name || rename.isPending}>Save</button></div>
+          </form>
+          <dl className="kv"><dt>Email</dt><dd>{user?.email}</dd>
+            <dt>Role</dt><dd>{roleName(user?.role)}</dd><dt>Member since</dt><dd>{fmtDateTime(user?.created_at)}</dd>
             <dt>Last sign-in</dt><dd>{fmtDateTime(user?.last_login_at)}</dd></dl>
           <div className="card-head" style={{ marginTop: 18 }}><h2>Sessions</h2></div>
           <p className="secondary" style={{ fontSize: 13, marginTop: 0 }}>Lost a phone or used a shared computer? End every session of this account, including this one.</p>

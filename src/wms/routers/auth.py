@@ -20,8 +20,9 @@ from .. import audit
 from ..config import get_settings
 from ..db import emit, get_db, utcnow
 from ..models import AuthToken, Role, SystemSetting, User
-from ..schemas import (ApproveIn, AuthSettingsIn, ForgotIn, LoginIn, PasswordChangeIn, RedeemIn, SignupIn,
-                       UserCreateIn, UserUpdateIn, iso, user_out)
+from ..roles import role_labels, set_role_labels
+from ..schemas import (ApproveIn, AuthSettingsIn, ForgotIn, LoginIn, PasswordChangeIn, ProfileIn, RedeemIn,
+                       RoleLabelsIn, SignupIn, UserCreateIn, UserUpdateIn, iso, user_out)
 from ..security import (COOKIE, LINK_LIFETIME, NO_PASSWORD, create_token, current_user, hash_link_token,
                         hash_password, new_link_token, require, throttle, verify_password)
 from ..services.seed import DEMO_PASSWORD, DEMO_USERS
@@ -74,7 +75,7 @@ def _ip(request: Request) -> str:
 def auth_config(db: Session = Depends(get_db)):
     """What the sign-in pages need to know (demo accounts are listed only in demo mode)."""
     s = get_settings()
-    return {"demo": s.demo, "allow_signup": auth_settings(db)["allow_signup"],
+    return {"demo": s.demo, "allow_signup": auth_settings(db)["allow_signup"], "role_labels": role_labels(db),
             "demo_accounts": [{"email": e, "name": n, "role": r.value} for e, n, r in DEMO_USERS] if s.demo else [],
             "demo_password": DEMO_PASSWORD if s.demo else None}
 
@@ -122,6 +123,19 @@ def logout_everywhere(response: Response, user: User = Depends(current_user), db
 
 @router.get("/auth/me")
 def me(user: User = Depends(current_user)):
+    return {"user": user_out(user)}
+
+
+@router.patch("/auth/me")
+def update_profile(body: ProfileIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Change your own display name."""
+    if is_demo_account(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Demo accounts are shared, so their names can't be changed.")
+    before, user.name = user.name, body.name.strip()
+    if before != user.name:
+        audit.record(db, "user.rename", "user", user.email, f"{user.email} renamed themselves: {before} → {user.name}", user=user)
+        emit(db, "users")
+    db.commit()
     return {"user": user_out(user)}
 
 
@@ -354,3 +368,27 @@ def update_auth_settings(body: AuthSettingsIn, admin: User = Depends(require(Rol
                  f"{admin.email} {'allowed' if merged['allow_signup'] else 'turned off'} account requests", user=admin)
     db.commit()
     return merged
+
+
+@router.get("/settings/roles")
+def get_role_labels(_: User = Depends(current_user), db: Session = Depends(get_db)):
+    return role_labels(db)
+
+
+@router.patch("/settings/roles")
+def update_role_labels(body: RoleLabelsIn, admin: User = Depends(require(Role.admin)), db: Session = Depends(get_db)):
+    """Rename the roles people see. Permissions don't change."""
+    if is_demo_account(admin):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Demo accounts can't rename roles.")
+    before = role_labels(db)
+    try:
+        after = set_role_labels(db, body.model_dump(exclude_unset=True))
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+    changed = [f"{before[k]} → {after[k]}" for k in after if before[k] != after[k]]
+    if changed:
+        audit.record(db, "settings.roles", "settings", "role_labels", f"{admin.email} renamed roles: {', '.join(changed)}",
+                     user=admin)
+        emit(db, "settings")
+    db.commit()
+    return after

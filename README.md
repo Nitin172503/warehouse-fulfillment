@@ -79,6 +79,9 @@ you can't do.
   after 7 days and reset links after 24 hours. Only a hash of each link is stored.
 - **Sessions:** changing or resetting a password, or deactivating someone, signs that account out on every
   device. People can also "Sign out everywhere" from their Account page, and admins can do it for anyone.
+- **Names:** admins can rename the roles in Settings → Role names (e.g. "Operator" → "Picker", "Admin" → "Owner");
+  only the names change, not what each role can do. Admins can rename anyone on the Users page, and people
+  can change their own name on the Account page.
 - **Demo mode:** the shared demo accounts (password `warehouse-demo`) can't change or create real
   administrators, send links for them, or change sign-in settings.
 

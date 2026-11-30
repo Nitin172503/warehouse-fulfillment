@@ -12,7 +12,7 @@ export interface User {
   last_login_at: string | null;
 }
 
-export interface AuthConfig { demo: boolean; allow_signup: boolean; demo_accounts: { email: string; name: string; role: Role }[]; demo_password: string | null }
+export interface AuthConfig { demo: boolean; allow_signup: boolean; role_labels: Record<Role, string>; demo_accounts: { email: string; name: string; role: Role }[]; demo_password: string | null }
 export interface OneTimeLink { url: string; expires_at: string; kind: "invite" | "reset" }
 
 export type OrderStatus = "allocated" | "picking" | "backordered" | "picked" | "shipped" | "cancelled";

@@ -5,11 +5,13 @@ import { Activity, Boxes, ClipboardCheck, ClipboardList, Factory, Info, LayoutDa
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useLiveUpdates } from "../realtime";
+import { useRoleLabels } from "../roles";
 import type { Dashboard } from "../types";
 
 export function Layout() {
   const { user, logout, can } = useAuth();
   const live = useLiveUpdates(!!user);
+  const { roleName } = useRoleLabels();
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
@@ -44,7 +46,7 @@ export function Layout() {
           <span className={`live${live ? " on" : ""}`} title={live ? "Receiving live updates" : "Reconnecting…"}><i />{live ? "Live" : "Reconnecting…"}</span>
           <div className="userbox">
             <div className="avatar" aria-hidden>{user?.name.slice(0, 1).toUpperCase()}</div>
-            <div className="who"><b>{user?.name}</b><span>{user?.role}</span></div>
+            <div className="who"><b>{user?.name}</b><span>{roleName(user?.role)}</span></div>
             <NavLink to="/account" className="btn ghost icon" style={{ marginLeft: "auto" }} title="Account" aria-label="Account settings"><UserCog /></NavLink>
             <button className="btn ghost icon" onClick={logout} title="Sign out" aria-label="Sign out"><LogOut /></button>
           </div>
