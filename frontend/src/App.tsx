@@ -1,0 +1,53 @@
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { useAuth } from "./auth";
+import { Layout } from "./components/Layout";
+import { Spinner } from "./components/ui";
+import { AccountPage } from "./pages/Account";
+import { ActivityPage } from "./pages/Activity";
+import { DashboardPage } from "./pages/Dashboard";
+import { ForecastingPage } from "./pages/Forecasting";
+import { CountsPage } from "./pages/Counts";
+import { InventoryPage } from "./pages/Inventory";
+import { LoginPage } from "./pages/Login";
+import { OrdersPage } from "./pages/Orders";
+import { ProductsPage } from "./pages/Products";
+import { ProductDetailPage } from "./pages/ProductDetail";
+import { PurchasingPage } from "./pages/Purchasing";
+import { SettingsPage } from "./pages/Settings";
+import { UsersPage } from "./pages/Users";
+import { WarehousesPage } from "./pages/Warehouses";
+
+export function App() {
+  const { user, loading, can } = useAuth();
+  const loc = useLocation();
+  if (loading) return <Spinner label="Starting…" />;
+  if (!user) {
+    return (
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="*" element={<Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />} />
+      </Routes>
+    );
+  }
+  return (
+    <Routes>
+      <Route path="/login" element={<Navigate to="/" replace />} />
+      <Route element={<Layout />}>
+        <Route index element={<DashboardPage />} />
+        <Route path="orders" element={<OrdersPage />} />
+        <Route path="inventory" element={<InventoryPage />} />
+        <Route path="inventory/:id" element={<ProductDetailPage />} />
+        <Route path="counts" element={<CountsPage />} />
+        <Route path="warehouses" element={<WarehousesPage />} />
+        <Route path="purchasing" element={<PurchasingPage />} />
+        <Route path="forecasting" element={<ForecastingPage />} />
+        <Route path="products" element={<ProductsPage />} />
+        <Route path="activity" element={<ActivityPage />} />
+        <Route path="account" element={<AccountPage />} />
+        {can("admin") && <Route path="users" element={<UsersPage />} />}
+        {can("admin") && <Route path="settings" element={<SettingsPage />} />}
+        <Route path="*" element={<div className="center"><div><h2>Page not found</h2><Link to="/">Back to the dashboard</Link></div></div>} />
+      </Route>
+    </Routes>
+  );
+}

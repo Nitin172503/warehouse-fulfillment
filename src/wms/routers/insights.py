@@ -1,0 +1,120 @@
+"""Dashboard KPIs and the activity (audit) log."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from ..db import get_db, utcnow
+from ..models import AuditEntry, Location, Order, PickJob, Product, PurchaseOrder, Robot, Stock, StockCount, User, Warehouse
+from ..schemas import audit_out
+from ..security import current_user
+from ..services import counting, forecasting
+
+
+def plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+router = APIRouter(prefix="/api", tags=["dashboard & activity"])
+
+
+@router.get("/dashboard")
+def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
+    now = utcnow()
+    day_ago = now - timedelta(days=1)
+    count = lambda *where: db.scalar(select(func.count()).select_from(Order).where(*where)) or 0  # noqa: E731
+    status_counts = dict(db.execute(select(Order.status, func.count()).group_by(Order.status)).all())
+    shipped_24h = list(db.execute(select(Order.created_at, Order.shipped_at)
+                                  .where(Order.shipped_at.is_not(None), Order.shipped_at >= day_ago)).all())
+    cycle = sorted((s - c).total_seconds() for c, s in shipped_24h)
+    robots = list(db.scalars(select(Robot)))
+    stock_value = db.scalar(select(func.coalesce(func.sum(Stock.on_hand * Product.unit_cost), 0))
+                            .join(Product, Stock.product_id == Product.id)) or 0
+
+    # orders received vs shipped per day, last 14 days
+    since = (now - timedelta(days=13)).date()
+    received = dict(db.execute(select(func.date(Order.created_at), func.count()).where(func.date(Order.created_at) >= since)
+                               .group_by(func.date(Order.created_at))).all())
+    shipped = dict(db.execute(select(func.date(Order.shipped_at), func.count()).where(Order.shipped_at.is_not(None),
+                                                                                     func.date(Order.shipped_at) >= since)
+                              .group_by(func.date(Order.shipped_at))).all())
+    days = [since + timedelta(days=i) for i in range(14)]
+    key = lambda d, table: table.get(d, table.get(d.isoformat(), 0))  # noqa: E731 - sqlite returns strings
+
+    accuracy = counting.accuracy(db)
+    suggestions = forecasting.suggestions(db)
+    low = sorted({s["sku"] for s in suggestions if s["suggested_qty"] > 0})
+    attention = []
+    for w in db.scalars(select(Warehouse).where(Warehouse.is_online.is_(False))):
+        attention.append({"level": "critical", "title": f"{w.code} is offline", "detail": "New orders ship from the other sites.",
+                          "link": "/warehouses"})
+    if status_counts.get("backordered"):
+        attention.append({"level": "warning", "title": f"{plural(status_counts['backordered'], 'order')} backordered",
+                          "detail": "They ship automatically when stock arrives.", "link": "/orders?status=backordered"})
+    drafts = db.scalar(select(func.count()).select_from(PurchaseOrder).where(PurchaseOrder.status == "draft")) or 0
+    if drafts:
+        attention.append({"level": "info", "title": f"{plural(drafts, 'purchase order')} awaiting approval",
+                          "detail": "Drafted by the replenishment agent or your team.", "link": "/purchasing?status=draft"})
+    if low:
+        attention.append({"level": "warning", "title": f"{plural(len(low), 'product')} below reorder point",
+                          "detail": ", ".join(low[:6]) + ("…" if len(low) > 6 else ""), "link": "/inventory?filter=low"})
+    for a in counting.alerts(db):
+        if a["kind"] in ("approvals", "overdue", "variance"):
+            attention.append({k: a[k] for k in ("level", "title", "detail", "link")})
+    for e in db.scalars(select(AuditEntry).where(AuditEntry.action == "pick.short", AuditEntry.created_at >= now - timedelta(hours=2))
+                        .order_by(AuditEntry.id.desc()).limit(3)):
+        attention.append({"level": "serious", "title": "Short pick", "detail": e.summary, "link": f"/orders?q={e.entity_id}"})
+
+    return {
+        "kpis": {
+            "orders_24h": count(Order.created_at >= day_ago),
+            "shipped_24h": len(shipped_24h),
+            "open_orders": sum(status_counts.get(s, 0) for s in ("allocated", "picking", "picked", "backordered")),
+            "ready_to_ship": status_counts.get("picked", 0),
+            "backordered": status_counts.get("backordered", 0),
+            "avg_cycle_s": round(sum(cycle) / len(cycle)) if cycle else None,
+            "p95_cycle_s": round(cycle[int(0.95 * (len(cycle) - 1))]) if cycle else None,
+            "robots_busy": sum(r.status == "picking" for r in robots),
+            "robots_total": len(robots),
+            "queued_jobs": db.scalar(select(func.count()).select_from(PickJob).where(PickJob.status == "queued")) or 0,
+            "stock_value": round(float(stock_value), 2),
+            "low_stock": len(low),
+            "drafts": drafts,
+            "inventory_accuracy": accuracy["pct"],
+            "counts_30d": accuracy["counts"],
+            "counts_open": db.scalar(select(func.count()).select_from(StockCount).where(StockCount.status == "open")) or 0,
+        },
+        "orders_per_day": [{"day": d.isoformat(), "received": key(d, received), "shipped": key(d, shipped)} for d in days],
+        "attention": attention,
+    }
+
+
+@router.get("/activity")
+def activity(
+    limit: int = Query(default=100, ge=1, le=500),
+    before_id: int | None = None,
+    level: str | None = None,
+    kind: str | None = Query(default=None, pattern="^(agents|people|exceptions)$"),
+    q: str | None = Query(default=None, max_length=80),
+    _: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    query = select(AuditEntry)
+    if before_id:
+        query = query.where(AuditEntry.id < before_id)
+    if level:
+        query = query.where(AuditEntry.level.in_(level.split(",")))
+    if kind == "agents":
+        query = query.where(or_(AuditEntry.actor.like("agent:%"), AuditEntry.actor.like("robot:%"),
+                                AuditEntry.actor.like("camera:%")))
+    elif kind == "people":
+        query = query.where(AuditEntry.actor.like("user:%"))
+    elif kind == "exceptions":
+        query = query.where(AuditEntry.level.in_(("warning", "critical")))
+    if q:
+        like = f"%{q}%"
+        query = query.where(or_(AuditEntry.summary.ilike(like), AuditEntry.entity_id.ilike(like)))
+    return [audit_out(a) for a in db.scalars(query.order_by(AuditEntry.id.desc()).limit(limit))]

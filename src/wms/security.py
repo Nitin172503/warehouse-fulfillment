@@ -1,0 +1,113 @@
+"""Passwords, session tokens, and role checks.
+
+Browsers get a signed JWT in an HttpOnly, SameSite=Lax cookie (not readable by JavaScript).
+Scripts and devices (cameras, robot fleet managers) can send the same token as
+`Authorization: Bearer <token>`. State-changing requests must be JSON, which a cross-site
+form cannot send, so cookies alone can't be used for CSRF.
+"""
+
+from __future__ import annotations
+
+import time
+from collections import defaultdict, deque
+import bcrypt
+import jwt
+from fastapi import Depends, HTTPException, Request, WebSocket, status
+from sqlalchemy.orm import Session
+
+from .config import get_settings
+from .db import get_db
+from .models import ROLE_RANK, Role, User
+
+COOKIE = "wms_session"
+ALGORITHM = "HS256"
+
+
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+
+
+def verify_password(password: str, hashed: str) -> bool:
+    try:
+        return bcrypt.checkpw(password.encode(), hashed.encode())
+    except ValueError:
+        return False
+
+
+def create_token(user: User) -> str:
+    s = get_settings()
+    now = int(time.time())  # epoch seconds; never derive from naive datetimes (they read as local time)
+    payload = {"sub": str(user.id), "role": user.role, "iat": now, "exp": now + s.access_token_minutes * 60}
+    return jwt.encode(payload, s.secret_key, algorithm=ALGORITHM)
+
+
+def _user_from_token(token: str | None, db: Session) -> User | None:
+    if not token:
+        return None
+    try:
+        payload = jwt.decode(token, get_settings().secret_key, algorithms=[ALGORITHM])
+    except jwt.PyJWTError:
+        return None
+    user = db.get(User, int(payload.get("sub", 0)))
+    return user if user and user.is_active else None
+
+
+def _token_from(headers, cookies) -> str | None:
+    auth = headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return cookies.get(COOKIE)
+
+
+def current_user(request: Request, db: Session = Depends(get_db)) -> User:
+    user = _user_from_token(_token_from(request.headers, request.cookies), db)
+    if not user:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Please sign in.")
+    if request.method not in ("GET", "HEAD", "OPTIONS") and request.cookies.get(COOKIE) \
+            and not request.headers.get("authorization") \
+            and "application/json" not in request.headers.get("content-type", ""):
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Requests must be JSON.")
+    return user
+
+
+def websocket_user(ws: WebSocket, db: Session) -> User | None:
+    return _user_from_token(_token_from(ws.headers, ws.cookies) or ws.query_params.get("token"), db)
+
+
+def require(role: Role):
+    """Dependency: the signed-in user must have at least `role`."""
+
+    def check(user: User = Depends(current_user)) -> User:
+        if ROLE_RANK[Role(user.role)] < ROLE_RANK[role]:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, f"This needs the {role.value} role or higher.")
+        return user
+
+    return check
+
+
+def can(user: User, role: Role) -> bool:
+    return ROLE_RANK[Role(user.role)] >= ROLE_RANK[role]
+
+
+class LoginThrottle:
+    """At most `limit` failed sign-ins per key per `window` seconds (in-memory, per process)."""
+
+    def __init__(self, limit: int = 8, window: float = 300) -> None:
+        self.limit, self.window = limit, window
+        self.failures: dict[str, deque[float]] = defaultdict(deque)
+
+    def check(self, key: str) -> None:
+        q, now = self.failures[key], time.monotonic()
+        while q and now - q[0] > self.window:
+            q.popleft()
+        if len(q) >= self.limit:
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts. Try again in a few minutes.")
+
+    def fail(self, key: str) -> None:
+        self.failures[key].append(time.monotonic())
+
+    def reset(self, key: str) -> None:
+        self.failures.pop(key, None)
+
+
+throttle = LoginThrottle()
