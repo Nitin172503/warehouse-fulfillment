@@ -6,9 +6,14 @@ export interface User {
   name: string;
   role: Role;
   is_active: boolean;
+  status: "active" | "invited" | "pending" | "deactivated";
+  reset_requested_at: string | null;
   created_at: string;
   last_login_at: string | null;
 }
+
+export interface AuthConfig { demo: boolean; allow_signup: boolean; demo_accounts: { email: string; name: string; role: Role }[]; demo_password: string | null }
+export interface OneTimeLink { url: string; expires_at: string; kind: "invite" | "reset" }
 
 export type OrderStatus = "allocated" | "picking" | "backordered" | "picked" | "shipped" | "cancelled";
 
@@ -123,7 +128,7 @@ export interface Dashboard {
     orders_24h: number; shipped_24h: number; open_orders: number; ready_to_ship: number; backordered: number;
     avg_cycle_s: number | null; p95_cycle_s: number | null; robots_busy: number; robots_total: number;
     queued_jobs: number; stock_value: number; low_stock: number; drafts: number;
-    inventory_accuracy: number | null; counts_30d: number; counts_open: number;
+    inventory_accuracy: number | null; counts_30d: number; counts_open: number; people_waiting: number;
   };
   orders_per_day: { day: string; received: number; shipped: number }[];
   attention: { level: "critical" | "serious" | "warning" | "info"; title: string; detail: string; link: string }[];

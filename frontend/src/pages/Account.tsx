@@ -7,15 +7,20 @@ import { PageHead } from "../components/ui";
 import { fmtDateTime } from "../format";
 
 export function AccountPage() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const toast = useToast();
+  const everywhere = useMutation({
+    mutationFn: () => post("/api/auth/logout-everywhere"),
+    onSuccess: () => logout(),
+    onError: (e: Error) => toast("critical", "Couldn't sign out everywhere", e.message),
+  });
   const [cur, setCur] = useState("");
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
   const [err, setErr] = useState("");
   const save = useMutation({
     mutationFn: () => post("/api/auth/password", { current_password: cur, new_password: next }),
-    onSuccess: () => { toast("good", "Password changed"); setCur(""); setNext(""); setAgain(""); setErr(""); },
+    onSuccess: () => { toast("good", "Password changed", "You've been signed out on your other devices."); setCur(""); setNext(""); setAgain(""); setErr(""); },
     onError: (e: Error) => setErr(e.message),
   });
   const mismatch = again.length > 0 && next !== again;
@@ -26,7 +31,11 @@ export function AccountPage() {
         <div className="card">
           <div className="card-head"><h2>Profile</h2></div>
           <dl className="kv"><dt>Name</dt><dd>{user?.name}</dd><dt>Email</dt><dd>{user?.email}</dd>
-            <dt>Role</dt><dd style={{ textTransform: "capitalize" }}>{user?.role}</dd><dt>Member since</dt><dd>{fmtDateTime(user?.created_at)}</dd></dl>
+            <dt>Role</dt><dd style={{ textTransform: "capitalize" }}>{user?.role}</dd><dt>Member since</dt><dd>{fmtDateTime(user?.created_at)}</dd>
+            <dt>Last sign-in</dt><dd>{fmtDateTime(user?.last_login_at)}</dd></dl>
+          <div className="card-head" style={{ marginTop: 18 }}><h2>Sessions</h2></div>
+          <p className="secondary" style={{ fontSize: 13, marginTop: 0 }}>Lost a phone or used a shared computer? End every session of this account, including this one.</p>
+          <button className="btn" disabled={everywhere.isPending} onClick={() => everywhere.mutate()}>Sign out everywhere</button>
         </div>
         <form className="card" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <div className="card-head"><h2>Change password</h2></div>

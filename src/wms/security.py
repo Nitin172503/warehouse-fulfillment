@@ -8,8 +8,12 @@ form cannot send, so cookies alone can't be used for CSRF.
 
 from __future__ import annotations
 
+import hashlib
+import secrets
 import time
 from collections import defaultdict, deque
+from datetime import timedelta
+
 import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, Request, WebSocket, status
@@ -34,10 +38,27 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
+NO_PASSWORD = "!"  # stored for invited users: never matches any password
+
+
+def new_link_token() -> tuple[str, str]:
+    """(token for the link, hash to store)."""
+    token = secrets.token_urlsafe(32)
+    return token, hash_link_token(token)
+
+
+def hash_link_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+LINK_LIFETIME = {"invite": timedelta(days=7), "reset": timedelta(hours=24)}
+
+
 def create_token(user: User) -> str:
     s = get_settings()
     now = int(time.time())  # epoch seconds; never derive from naive datetimes (they read as local time)
-    payload = {"sub": str(user.id), "role": user.role, "iat": now, "exp": now + s.access_token_minutes * 60}
+    payload = {"sub": str(user.id), "role": user.role, "ver": user.token_version or 0,
+               "iat": now, "exp": now + s.access_token_minutes * 60}
     return jwt.encode(payload, s.secret_key, algorithm=ALGORITHM)
 
 
@@ -49,7 +70,11 @@ def _user_from_token(token: str | None, db: Session) -> User | None:
     except jwt.PyJWTError:
         return None
     user = db.get(User, int(payload.get("sub", 0)))
-    return user if user and user.is_active else None
+    if not user or not user.is_active or not user.approved:
+        return None
+    if payload.get("ver", 0) != (user.token_version or 0):  # password changed or signed out everywhere
+        return None
+    return user
 
 
 def _token_from(headers, cookies) -> str | None:

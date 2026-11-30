@@ -327,3 +327,16 @@ table.compact td, table.compact th { padding-top: 6px; padding-bottom: 6px; }
   .toolbar .search .input { width: 100%; }
   .toolbar .grow { display: none; }
 }
+
+/* --- sign-in pages ----------------------------------------------------------------------------- */
+.pw { display: flex; gap: 6px; align-items: center; }
+.pw .input { flex: 1; }
+.login-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 14px; font-size: 13px; }
+.login-switch { text-align: center; font-size: 13px; color: var(--text-secondary); margin: 14px 0 0; }
+.login-switch a { display: inline-flex; align-items: center; gap: 4px; }
+.login-wrap.admin { background: linear-gradient(180deg, var(--accent-soft), transparent 45%); }
+.login-wrap.admin .logo { background: var(--text-primary); color: var(--surface-1); }
+.login code { background: var(--surface-2); padding: 1px 6px; border-radius: 5px; font-size: 12px; }
+.link-box { display: flex; gap: 6px; }
+.link-box .input { flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.pending-row { background: var(--warning-soft); }

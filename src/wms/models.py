@@ -11,7 +11,7 @@ import enum
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, true, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base, utcnow
@@ -46,6 +46,30 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    approved: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())  # False = sign-up request
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # bump to sign out everywhere
+    reset_requested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # "forgot password" pressed
+
+    @property
+    def has_password(self) -> bool:
+        return self.password_hash.startswith("$2")  # invited users have no password until they set one
+
+
+class AuthToken(Base):
+    """One-time links: invitations (set your first password) and password resets.
+    Only a SHA-256 of the token is stored, so a database leak can't be used to sign in."""
+
+    __tablename__ = "auth_tokens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # invite | reset
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
 
 
 class Warehouse(Base):

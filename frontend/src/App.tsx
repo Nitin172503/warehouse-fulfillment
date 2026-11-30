@@ -8,7 +8,7 @@ import { DashboardPage } from "./pages/Dashboard";
 import { ForecastingPage } from "./pages/Forecasting";
 import { CountsPage } from "./pages/Counts";
 import { InventoryPage } from "./pages/Inventory";
-import { LoginPage } from "./pages/Login";
+import { AdminLoginPage, ForgotPage, LoginPage, SetPasswordPage, SignupPage } from "./pages/Login";
 import { OrdersPage } from "./pages/Orders";
 import { ProductsPage } from "./pages/Products";
 import { ProductDetailPage } from "./pages/ProductDetail";
@@ -25,6 +25,12 @@ export function App() {
     return (
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/admin/login" element={<AdminLoginPage />} />
+        <Route path="/signup" element={<SignupPage />} />
+        <Route path="/forgot" element={<ForgotPage />} />
+        <Route path="/invite/:token" element={<SetPasswordPage />} />
+        <Route path="/reset/:token" element={<SetPasswordPage />} />
+        <Route path="/admin/*" element={<Navigate to={`/admin/login?next=${encodeURIComponent(loc.pathname === "/admin" ? "/users" : loc.pathname)}`} replace />} />
         <Route path="*" element={<Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />} />
       </Routes>
     );
@@ -32,6 +38,12 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<Navigate to="/" replace />} />
+      <Route path="/admin/login" element={<Navigate to={can("admin") ? "/users" : "/"} replace />} />
+      <Route path="/admin" element={<Navigate to={can("admin") ? "/users" : "/"} replace />} />
+      <Route path="/signup" element={<Navigate to="/" replace />} />
+      <Route path="/forgot" element={<Navigate to="/account" replace />} />
+      <Route path="/invite/:token" element={<SetPasswordPage />} />
+      <Route path="/reset/:token" element={<SetPasswordPage />} />
       <Route element={<Layout />}>
         <Route index element={<DashboardPage />} />
         <Route path="orders" element={<OrdersPage />} />
