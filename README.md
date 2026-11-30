@@ -1,137 +1,184 @@
 # Warehouse Inventory & Fulfillment
 
-A three-warehouse fulfillment network where **robots pick items**, **shelf cameras
-check stock**, **ML forecasts demand**, and **agents route and reroute orders**.
-Everything runs in a deterministic discrete-time simulation with an HTTP API on top.
+A full-stack warehouse management system: **robots pick items**, **shelf cameras check stock**,
+**ML forecasts demand**, and **agents route and reroute orders**. People sign in with roles and
+work on real, persistent data in PostgreSQL. The front end updates live.
 
-**Live demo: https://nitin172503.github.io/warehouse-fulfillment/** (the real Python simulation runs in your browser, nothing to install)
+This repo has two apps that share one set of Python algorithms:
+
+| | What it is | Stack | Where |
+|---|---|---|---|
+| **Warehouse Control** (`src/wms`, `frontend/`) | The real system: accounts, orders, stock ledger, purchase orders, robots, cameras, forecasts | FastAPI · PostgreSQL · SQLAlchemy/Alembic · React + TypeScript · WebSockets | Docker / Render |
+| **Simulator** (`src/warehouse`) | A self-contained simulation of the same network, for exploring scenarios | Python engine; runs in the browser via Pyodide | [GitHub Pages](https://nitin172503.github.io/warehouse-fulfillment/) |
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Nitin172503/warehouse-fulfillment)
 
-## Quick start
+## Quick start (local)
+
+Needs Python 3.11+ with [uv](https://docs.astral.sh/uv/), Node 20+, and PostgreSQL 14+ (SQLite works for a quick try).
 
 ```bash
-uv sync                                  # Python 3.11+, numpy, fastapi
-uv run warehouse-sim --days 14           # run the network, print daily metrics + agent decisions
-uv run pytest                            # 29 tests
-uv run uvicorn warehouse.api:app --reload  # web app at http://127.0.0.1:8000
+uv sync
+cp .env.example .env            # then set WMS_DATABASE_URL and WMS_SECRET_KEY
+createdb wms_dev                # if using PostgreSQL
+npm --prefix frontend ci && npm --prefix frontend run build
+uv run wms serve                # → http://127.0.0.1:8000  (API docs at /api/docs)
 ```
 
-## Web app
+The first start applies database migrations and loads starter data: 3 warehouses with 64 bins
+and 3 robots each, 12 products, opening stock, and 8 weeks of sales history for the forecaster.
+With `WMS_DEMO=1` the sign-in page offers one-click demo accounts for each role.
 
-Open **http://127.0.0.1:8000** after starting the server (`/docs` is the raw API explorer for developers).
+Create your own administrator (works with or without demo mode):
 
-| Page | What you can do |
+```bash
+uv run wms create-admin --email you@company.com --name "Your Name"
+```
+
+or set `WMS_ADMIN_EMAIL`, `WMS_ADMIN_PASSWORD` (10+ characters) and optionally `WMS_ADMIN_NAME`; the
+account is created on the next start if it doesn't exist. Change the password afterwards on the Account
+page. In demo mode the public demo accounts can't change or create administrators.
+
+**Front-end development** with hot reload: run `uv run wms serve` and, in another terminal,
+`npm --prefix frontend run dev`, then open http://localhost:5173 (API calls are proxied).
+
+**Everything in Docker:** `docker compose up --build` starts PostgreSQL and the app on port 8000.
+
+## What it does
+
+| Page | |
 |---|---|
-| **Overview** | Live floor maps of all three sites (robots, routes, bin stock, uncaught count errors), KPIs, orders-per-day chart, "needs attention" list. Simulate an outage or trigger a shelf scan per site. |
-| **Orders** | Search and filter every order; click one for its progress, allocations and reroutes. **New order** places your own. |
-| **Inventory** | Network stock per site, demand for the next 7 days, days of cover and low-stock status. |
-| **Forecasting** | Per-product demand history and 14-day forecast with a 95% range, model error vs a naive guess, inbound purchase orders. |
-| **Activity** | Every agent decision with its reason, and every exception on the floor. |
+| **Dashboard** | KPIs (orders, shipping time, backorders, robots, stock value), orders per day, what needs attention, recent activity |
+| **Orders** | Search and filter; order details with progress, picks per site and bin, and full history; place, cancel, ship; confirm hand picks |
+| **Inventory** | Stock per product per site (sortable, filter by site, shareable links), bins with fill level and last count, the movement ledger with filters and paging, CSV export/import, scan-or-type lookup, alerts |
+| **Product page** | Stock over 30 days, bins with count and move actions, reorder settings (lead time, service level), open orders and purchase orders, count history |
+| **Stock counts** | Daily blind cycle counts (phone-friendly), approvals for large differences, history, inventory accuracy |
+| **Warehouses & robots** | Live floor plans with robots driving their routes; take a site offline or bring it back; add warehouses |
+| **Purchase orders** | Draft → approve → receive (including partial deliveries); the agent's reasoning for each draft |
+| **Forecasting** | History and 28-day forecast per product with a 95% range, model error vs a naive baseline, reorder check per site |
+| **Products / Users / Activity** | Catalog; accounts and roles; an append-only log of every decision by people and agents |
 
-Every visitor gets their own simulation: in the browser on GitHub Pages, or one per session
-(cookie) on a server deployment. The clock pauses when the tab is in the background and stops at day 120.
+**Roles.** *Viewer* reads everything. *Operator* also places orders, receives deliveries, counts and
+moves stock and confirms picks. *Manager* also approves purchase orders and large count differences,
+imports counts, sets bin capacity, takes sites offline, edits products and runs forecasts. *Admin* can do
+everything, including users, warehouses and system settings. Enforced on the server; the UI hides what
+you can't do.
 
-**Scenarios & share links.** The sidebar's Scenario button sets the random seed, which site fails and
-when, orders per day and robots per site. **Share** copies a link such as
-`?seed=42&outage=south&at=4&for=2&orders=150&robots=3`; anyone who opens it gets that exact run
-(same seed + settings = same outcome).
+### Inventory rules
 
-**Saved progress.** On GitHub Pages the simulation is saved in the browser (IndexedDB) every few
-seconds and when the tab closes, so a refresh resumes where you were.
+- **Counts can't break promises.** If a count (by a person, a camera or a robot's short pick) leaves a bin
+  with fewer units than are promised to orders, the newest promises are released and those orders are
+  re-planned at once, so no robot is sent for stock that isn't there.
+- **No lost updates.** A count says which number the person saw; if the bin changed meanwhile, it's refused
+  with the current number. Stock rows are always re-read under a row lock before they change.
+- **Reasons and approvals.** Every difference needs a reason (damaged, lost, found, miscount, expired, other).
+  Operators' differences above a limit (default 10 units or $500, set by an admin) wait for a manager;
+  rejecting one schedules a recount.
+- **Cycle counting.** Each day a few bins per site are scheduled: fast movers, bins not counted for a while,
+  and bins where a camera or robot recently disagreed come first. Counts are blind, and a first count that
+  differs is counted again before it's accepted. Accuracy (share of counts that matched) is on the dashboard.
+- **Transfers** move only unpromised units between bins or sites, as a balanced pair of ledger entries.
+- **Bin capacity.** Receipts fill a product's bins up to capacity, then spill into empty bins; transfers
+  can't overfill a bin.
 
-The sidebar runs the simulation clock: Play/Pause (or press Space), speed 1×–60×, and reset.
+### The agents and devices
 
-## How it fits together
+- **Fulfillment agent** routes each order to the cheapest site that can ship all of it
+  (distance × shipping rate + robot backlog), otherwise splits it greedily, otherwise backorders.
+  It re-plans when a site goes offline, when a robot finds a bin short, and when stock arrives.
+- **Robots** take queued pick jobs, plan nearest-neighbour tours with A*, pick at each stop, and
+  return to the dock; they charge when the battery runs low. With real robots, set
+  `WMS_SIMULATE_ROBOTS=0` and have the fleet manager call `POST /api/allocations/{id}/pick`.
+- **Shelf cameras** post counts to `POST /api/vision/observations`. A count only changes stock when
+  it's confident and the same different number is seen twice in a row.
+- **Forecasting + replenishment agent** retrain nightly on daily demand (ridge regression with trend,
+  weekday and lag features), then draft purchase orders where a site's stock position falls below
+  its reorder point (lead-time demand + safety stock at a 95% service level). Managers approve them.
+- **Demo autopilot** (demo mode only) generates customer orders, simulates shrinkage and cameras,
+  and stands in for the people who ship orders and approve or receive purchase orders.
+
+## Architecture
 
 ```
- orders ──► FulfillmentAgent ──reserve──► Inventory (system of record) ◄──adjust── StockReconciler ◄── ShelfCamera
-               │   ▲   ▲                       │                                                     (Detector)
-          dispatch │   │ pick.short / outage   │ commit_pick                                              │
-               ▼   │   │                       ▼                                                          │
-            Fleet (robots, A*) ──picks from──► physical shelves ◄── shrinkage (sim) ─── observed by ──────┘
-                                                                        
- daily demand ──► ForecastService (ridge) ──► ReplenishmentAgent ──► purchase orders ──► receive into bins
+React (Vite, TanStack Query) ──HTTP /api──► FastAPI routers ──► services ──► SQLAlchemy ──► PostgreSQL
+        ▲                                         │   (fulfillment, picking, purchasing,
+        └──────── WebSocket /api/ws ◄── hub ◄─────┘    forecasting, vision, inventory)
+                  "something changed" events            ▲
+                  published after each commit           │
+                                     background worker ─┘  robots · backorder retries · nightly forecast · demo
 ```
 
-All components talk through an `EventBus`, so the event log is a full audit trail
-and every agent decision is recorded with a plain-language reason.
+- **Stock integrity.** `stock` holds current on-hand/reserved per bin; `stock_movements` is the
+  append-only ledger that explains every unit (receipts, picks, counts, camera fixes). Both change in
+  one transaction, and reservations lock rows (`SELECT … FOR UPDATE`) so two orders can't promise the
+  same units. A test checks that the ledger always sums to the shelf.
+- **Auth.** bcrypt password hashes; a signed JWT in an HttpOnly, SameSite=Lax cookie; state-changing
+  requests must be JSON (blocks CSRF from cross-site forms); a login throttle; bearer tokens
+  (`POST /api/auth/token`) for scripts and devices.
+- **Live updates.** Services queue events on the database session; they are pushed over the
+  WebSocket only after the transaction commits, and the UI refetches what's on screen.
+- **Background worker.** Runs in the web process by default (one free instance is enough). To scale
+  out, run `uv run wms worker` separately and set `WMS_RUN_WORKER=0` on web instances.
 
-| Module | Responsibility |
+| Path | |
 |---|---|
-| `models.py` | SKU, Order, OrderLine, Allocation, order status |
-| `inventory.py` | Per-warehouse stock by bin: reserve → pick → commit, adjustments |
-| `layout.py` | Grid floor plan: shelves, aisles, pick faces, dock |
-| `robots.py` | A* path planning, nearest-neighbour pick tours, battery/charging, job queue |
-| `vision.py` | `Detector` protocol, simulated detector, camera-per-aisle, reconciler |
-| `forecasting.py` | Ridge regression (trend, day-of-week, lags), backtest, reorder points |
-| `agents.py` | `FulfillmentAgent` (routing/rerouting), `ReplenishmentAgent` (POs), decision log |
-| `network.py` | `Warehouse`: wires inventory + physical shelves + fleet + cameras |
-| `simulation.py` | Order generation, shrinkage, scheduled outage, daily cycle, metrics |
-| `api.py` / `cli.py` | FastAPI service / terminal runner |
-| `static/dashboard.html` | The web app (single file, no build step) |
-| `service.py` | Every app operation, framework-free; used by FastAPI and by the browser build |
-| `static/engine-worker.js` / `engine-client.js` | Run the Python package in the browser via Pyodide |
+| `src/wms/models.py` | Tables: users, warehouses, locations, products, stock, stock_movements, stock_counts, orders, order_lines, allocations, pick_jobs, robots, purchase_orders, po_lines, vision_observations, demand_history, forecasts, audit_log |
+| `src/wms/services/` | Business logic: `fulfillment`, `picking`, `inventory`, `counting`, `purchasing`, `forecasting`, `vision`, `demo`, `seed` |
+| `src/wms/routers/` | HTTP API (OpenAPI docs at `/api/docs`) |
+| `src/wms/worker.py`, `realtime.py`, `security.py` | Background jobs, WebSocket hub, auth |
+| `migrations/` | Alembic schema migrations |
+| `frontend/src/` | React app: `pages/`, `components/`, `api.ts`, `auth.tsx`, `realtime.ts` |
+| `src/warehouse/` | Simulation engine (A*, forecaster, camera model) reused by the app, plus the simulator |
 
-## Key behaviours
+## Configuration
 
-**Routing.** Cheapest single warehouse that can ship the whole order wins
-(cost = distance × shipping rate + robot backlog × penalty). If none can, it
-splits greedily to maximise units covered per unit of cost; anything left over
-is backordered and retried as stock arrives.
+All settings are environment variables (or a `.env` file):
 
-**Rerouting.** The agent moves orders when:
-- a warehouse goes offline (queued jobs are cancelled, reservations released, orders re-planned);
-- a robot **short-picks** because stock the system believed in isn't there (the bin count is corrected and the shortfall goes elsewhere);
-- a robot queue exceeds `max_queue` and another site can take the whole job (load balancing);
-- a backordered order becomes fillable.
-
-**Vision.** Each aisle has a camera. The reconciler ignores low-confidence
-frames (flagged for manual count) and only overwrites the system count after the
-same discrepancy is seen on consecutive scans, so one noisy frame never corrupts
-inventory. Swap `SimulatedDetector` for a real model by implementing `detect()`.
-
-**Forecasting & replenishment.** Network demand per SKU is forecast with ridge
-regression and scored daily against a seasonal-naive baseline (`forecast_wape`
-vs `naive_wape`). Reorder point = lead-time demand + z·σ·√lead time, split per
-warehouse by its recent share of allocations.
-
-## API
-
-| Method | Path | |
+| Variable | Default | |
 |---|---|---|
-| GET | `/warehouses`, `/warehouses/{id}/inventory` | network state, robots, stock by bin |
-| POST | `/warehouses/{id}/outage` · `/restore` · `/scan` | trigger outage / restore / camera sweep |
-| POST/GET | `/orders`, `/orders/{id}`, `/orders?status=` | place and track orders |
-| GET | `/forecast/{sku}?horizon=14` | forecast, σ, 7-day backtest |
-| GET | `/decisions`, `/events`, `/metrics`, `/metrics/daily` | explainability and KPIs |
-| POST | `/simulation/step`, `/simulation/reset` | advance or restart the clock |
+| `WMS_DATABASE_URL` | `sqlite:///./wms.db` | `postgresql://user:pass@host/db` in production |
+| `WMS_SECRET_KEY` | dev-only value | **Set in production**: signs session tokens |
+| `WMS_COOKIE_SECURE` | `0` | `1` when served over HTTPS (the Docker image defaults to `1`) |
+| `WMS_DEMO` | `0` | Demo accounts, generated orders, simulated cameras, autopilot |
+| `WMS_RUN_WORKER` | `1` | Run background jobs in this process |
+| `WMS_SIMULATE_ROBOTS` | `1` | Built-in robot fleet; `0` when a real fleet manager confirms picks |
+| `WMS_ACCESS_TOKEN_MINUTES` | `720` | Session length |
+| `WMS_ADMIN_EMAIL` / `WMS_ADMIN_PASSWORD` / `WMS_ADMIN_NAME` | – | Create this administrator on start-up if missing |
 
-## Known simplifications / next steps
+## Tests
 
-- Robots don't avoid each other (no multi-agent path finding / reservation table).
-- One robot handles one order per trip; no batch or zone picking.
-- Unlimited bin capacity; no put-away planning or slotting optimisation.
-- In-memory state; a real deployment would persist to Postgres and stream events via Kafka/NATS.
-- Shipping cost is straight-line distance; no carrier cut-offs or SLAs.
-
-## Deploying
-
-One Python codebase runs everywhere. All app operations live in `warehouse/service.py`, which has
-no web-framework imports:
-
-```
-           ┌─ FastAPI (api.py) ─ one Service per session ─ Render / Docker
-service.py ┤
-           └─ Pyodide in a Web Worker (engine-worker.js) ─ GitHub Pages, no server
+```bash
+uv run pytest                                                          # everything, on SQLite
+WMS_TEST_DATABASE_URL=postgresql://localhost/wms_test uv run pytest tests/wms   # back end on PostgreSQL
+npm --prefix frontend run build                                        # type-check + build the UI
 ```
 
-**GitHub Pages (free, no server).** Every push to `main` runs the tests, then `scripts/build_site.sh`
-copies the Python package (minus `api.py`/`cli.py`) next to the web app, and
-`.github/workflows/pages.yml` publishes it. In the browser, Pyodide 0.27 (Python 3.12 + NumPy)
-loads from jsDelivr (~10 MB, cached after the first visit) and runs the package. Saved
-progress is tied to a hash of the Python sources, so it resets automatically when the code changes.
+CI (`.github/workflows/ci.yml`) runs migrations and the suite against PostgreSQL 16, builds the
+front end, and builds the Docker image.
 
-**Render / Docker (Python server).** The repo also includes a `Dockerfile` and a Render blueprint
-(`render.yaml`). Click **Deploy to Render** above. On the free plan the service sleeps after ~15 idle
-minutes and takes 30–60 s to wake. Sessions live in memory (max 200, evicted after 30 idle minutes).
+## Deploying (free: Render + Neon)
+
+1. Create a free PostgreSQL database at [neon.tech](https://neon.tech) and copy its connection string.
+2. Click **Deploy to Render** above (or Render → New → Blueprint → this repo). Paste the Neon string as
+   `WMS_DATABASE_URL`, and your email and a password (10+ characters) as `WMS_ADMIN_EMAIL` and
+   `WMS_ADMIN_PASSWORD`. Render generates `WMS_SECRET_KEY` and builds the Docker image.
+3. Open the `onrender.com` URL and sign in with your admin email. Migrations and starter data load on the
+   first start.
+
+The blueprint enables demo mode for a public showcase. For real use, set `WMS_DEMO=0`: the demo accounts
+and simulated orders go away and only your admin (and the people you add) can sign in. Free Render instances sleep after ~15 idle minutes;
+the background worker pauses while asleep.
+
+## The simulator
+
+`src/warehouse` is the original discrete-time simulation of the same network. It runs as a CLI
+(`uv run warehouse-sim --days 14`), as a small FastAPI app (`uv run uvicorn warehouse.api:app`), and
+in the browser through Pyodide. GitHub Pages publishes it on every push to `main` (scenario editor,
+share links, progress saved in the browser).
+
+## Known limits / next steps
+
+- Robots don't avoid each other (no multi-robot path reservation); one order per trip (no batch picking).
+- Bin capacity is in units (not volume or weight); no slotting optimisation; transfers between sites are instant (no in-transit stock).
+- Shipping cost is straight-line distance; no carrier integration, labels or cut-off times.
+- Single-tenant: one company per deployment.

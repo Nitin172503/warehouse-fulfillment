@@ -1,0 +1,27 @@
+# Run the whole stack locally:  docker compose up --build   →  http://localhost:8000
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: wms
+      POSTGRES_PASSWORD: wms
+      POSTGRES_DB: wms
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wms"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      WMS_DATABASE_URL: postgresql://wms:wms@db/wms
+      WMS_SECRET_KEY: local-compose-secret-change-me-0123456789abcdef
+      WMS_DEMO: "1"
+      WMS_COOKIE_SECURE: "0"   # plain http on localhost
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  pgdata:

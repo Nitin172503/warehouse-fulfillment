@@ -1,0 +1,191 @@
+"""Request bodies (validated by FastAPI) and shared serializers for responses."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel, EmailStr, Field
+
+from .models import AuditEntry, Order, PurchaseOrder, User
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=200)
+
+
+class PasswordChangeIn(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=10, max_length=200)
+
+
+class UserCreateIn(BaseModel):
+    email: EmailStr
+    name: str = Field(min_length=1, max_length=120)
+    role: str = Field(pattern="^(viewer|operator|manager|admin)$")
+    password: str = Field(min_length=10, max_length=200)
+
+
+class UserUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    role: str | None = Field(default=None, pattern="^(viewer|operator|manager|admin)$")
+    is_active: bool | None = None
+    password: str | None = Field(default=None, min_length=10, max_length=200)
+
+
+class WarehouseCreateIn(BaseModel):
+    code: str = Field(min_length=2, max_length=20, pattern="^[A-Za-z0-9_-]+$")
+    name: str = Field(min_length=1, max_length=120)
+    x: float = Field(ge=0, le=100)
+    y: float = Field(ge=0, le=100)
+    aisles: int = Field(default=4, ge=1, le=12)
+    aisle_length: int = Field(default=8, ge=2, le=30)
+    robots: int = Field(default=3, ge=0, le=20)
+
+
+class ProductIn(BaseModel):
+    sku: str = Field(min_length=1, max_length=40, pattern="^[A-Za-z0-9_.-]+$")
+    name: str = Field(min_length=1, max_length=160)
+    unit_cost: float = Field(default=0, ge=0)
+    lead_time_days: int = Field(default=3, ge=0, le=180)
+    service_level: float = Field(default=0.95, ge=0.5, le=0.999)
+
+
+class ProductUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    unit_cost: float | None = Field(default=None, ge=0)
+    lead_time_days: int | None = Field(default=None, ge=0, le=180)
+    service_level: float | None = Field(default=None, ge=0.5, le=0.999)
+    is_active: bool | None = None
+
+
+class LineIn(BaseModel):
+    product_id: int
+    qty: int = Field(gt=0, le=10_000)
+
+
+class Point(BaseModel):
+    x: float = Field(ge=0, le=100)
+    y: float = Field(ge=0, le=100)
+
+
+class OrderCreateIn(BaseModel):
+    customer: str = Field(min_length=1, max_length=160)
+    destination: Point
+    lines: list[LineIn] = Field(min_length=1, max_length=50)
+
+
+class PickIn(BaseModel):
+    picked: int = Field(ge=0)
+
+
+class AdjustIn(BaseModel):
+    location_id: int
+    product_id: int
+    counted: int = Field(ge=0)
+    expected: int | None = Field(default=None, ge=0, description="The on-hand number the person saw; refused if it changed")
+    reason: str | None = Field(default=None, max_length=20)
+    note: str | None = Field(default=None, max_length=255)
+
+
+class TransferIn(BaseModel):
+    product_id: int
+    from_location_id: int
+    to_location_id: int
+    qty: int = Field(gt=0, le=1_000_000)
+    note: str | None = Field(default=None, max_length=255)
+
+
+class LocationUpdateIn(BaseModel):
+    capacity: int | None = Field(default=None, ge=0, le=10_000_000)
+
+
+class CountCreateIn(BaseModel):
+    location_id: int
+    product_id: int
+
+
+class CountSubmitIn(BaseModel):
+    counted: int = Field(ge=0)
+    reason: str | None = Field(default=None, max_length=20)
+    note: str | None = Field(default=None, max_length=255)
+
+
+class DecisionIn(BaseModel):
+    note: str | None = Field(default=None, max_length=255)
+
+
+class InventorySettingsIn(BaseModel):
+    approval_units: int | None = Field(default=None, ge=0, le=1_000_000)
+    approval_value: float | None = Field(default=None, ge=0)
+    daily_counts_per_site: int | None = Field(default=None, ge=0, le=200)
+    stale_count_days: int | None = Field(default=None, ge=1, le=365)
+
+
+class ImportRow(BaseModel):
+    warehouse: str = Field(max_length=20)
+    location: str = Field(max_length=20)
+    sku: str = Field(max_length=40)
+    counted: int = Field(ge=0)
+
+
+class ImportIn(BaseModel):
+    rows: list[ImportRow] = Field(min_length=1, max_length=5000)
+    dry_run: bool = True
+
+
+class POCreateIn(BaseModel):
+    warehouse_id: int
+    supplier: str = Field(default="Default supplier", max_length=160)
+    lines: list[LineIn] = Field(min_length=1, max_length=100)
+
+
+class POReceiveIn(BaseModel):
+    lines: dict[int, int] | None = None  # PO line id -> units received; omit to receive everything outstanding
+
+
+class ObservationIn(BaseModel):
+    warehouse: str
+    location: str
+    sku: str
+    counted: int = Field(ge=0)
+    confidence: float = Field(ge=0, le=1)
+    camera: str = Field(default="handheld", max_length=60)
+
+
+def iso(dt: datetime | None) -> str | None:
+    return dt.isoformat() + "Z" if dt else None
+
+
+def user_out(u: User) -> dict:
+    return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "is_active": u.is_active,
+            "created_at": iso(u.created_at), "last_login_at": iso(u.last_login_at)}
+
+
+def order_summary(o: Order, product_names: dict[int, str] | None = None) -> dict:
+    names = product_names or {}
+    return {
+        "id": o.id, "number": o.number, "customer": o.customer, "status": o.status, "source": o.source,
+        "destination": {"x": o.dest_x, "y": o.dest_y}, "created_at": iso(o.created_at),
+        "picked_at": iso(o.picked_at), "shipped_at": iso(o.shipped_at), "reroute_count": o.reroute_count,
+        "units": sum(l.qty for l in o.lines),
+        "items": [{"product_id": l.product_id, "name": names.get(l.product_id), "qty": l.qty} for l in o.lines],
+        "warehouses": sorted({a.warehouse_id for a in o.allocations if a.status != "cancelled"}),
+    }
+
+
+def po_out(po: PurchaseOrder) -> dict:
+    return {
+        "id": po.id, "number": po.number, "warehouse_id": po.warehouse_id, "supplier": po.supplier, "status": po.status,
+        "source": po.source, "reason": po.reason, "expected_date": po.expected_date.isoformat() if po.expected_date else None,
+        "created_at": iso(po.created_at), "ordered_at": iso(po.ordered_at), "received_at": iso(po.received_at),
+        "units": sum(l.qty for l in po.lines),
+        "value": round(sum(l.qty * l.product.unit_cost for l in po.lines), 2),
+        "lines": [{"id": l.id, "product_id": l.product_id, "sku": l.product.sku, "name": l.product.name,
+                   "qty": l.qty, "received_qty": l.received_qty} for l in po.lines],
+    }
+
+
+def audit_out(a: AuditEntry) -> dict:
+    return {"id": a.id, "created_at": iso(a.created_at), "actor": a.actor, "action": a.action, "entity": a.entity,
+            "entity_id": a.entity_id, "summary": a.summary, "level": a.level, "detail": a.detail}

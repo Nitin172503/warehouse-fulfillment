@@ -1,0 +1,153 @@
+"""FastAPI application: API under /api, live updates at /api/ws, the React app everywhere else.
+
+Run locally:  uv run wms serve        (or: uv run uvicorn wms.main:app --reload)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+
+from . import db as database
+from .config import Settings, get_settings
+from .realtime import hub
+from .routers import auth, counts, insights, inventory, orders, planning, warehouses
+from .security import websocket_user
+from .services.fulfillment import OrderError
+from .services.inventory import StockError
+from .services.purchasing import POError
+
+log = logging.getLogger("wms")
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def migrate() -> None:
+    """Bring the schema up to date (Alembic). Safe to run on every start."""
+    from alembic import command
+    from alembic.config import Config
+
+    root = ROOT if (ROOT / "alembic.ini").is_file() else Path.cwd()  # source checkout or container workdir
+    cfg = Config(str(root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(root / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
+    command.upgrade(cfg, "head")
+
+
+def seed_if_empty(settings: Settings) -> None:
+    from .services.seed import seed
+
+    with database.SessionLocal() as s:
+        if seed(s, demo=settings.demo, orders_per_day=86400 / max(1.0, settings.demo_order_interval_s) if settings.demo else 600):
+            s.commit()
+            log.info("seeded an empty database (demo=%s)", settings.demo)
+
+
+def ensure_admin(settings: Settings) -> None:
+    """Create the administrator named by WMS_ADMIN_EMAIL / WMS_ADMIN_PASSWORD if it doesn't exist."""
+    if not settings.admin_email:
+        return
+    from sqlalchemy import func, select
+
+    from . import audit
+    from .models import Role, User
+    from .security import hash_password
+
+    email = settings.admin_email.strip().lower()
+    with database.SessionLocal() as s:
+        if s.scalar(select(User).where(func.lower(User.email) == email)):
+            return
+        if not settings.admin_password or len(settings.admin_password) < 10:
+            log.error("WMS_ADMIN_EMAIL is set but WMS_ADMIN_PASSWORD is missing or shorter than 10 characters; "
+                      "no administrator was created")
+            return
+        s.add(User(email=email, name=settings.admin_name, role=Role.admin.value,
+                   password_hash=hash_password(settings.admin_password)))
+        audit.record(s, "user.create", "user", email, f"Administrator {email} created from start-up settings",
+                     actor="system")
+        s.commit()
+        log.info("created administrator %s", email)
+
+
+def create_app(settings: Settings | None = None, *, start_background: bool = True) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        hub.bind(asyncio.get_running_loop())
+        worker = None
+        if start_background:
+            migrate()
+            seed_if_empty(settings)
+            ensure_admin(settings)
+            if settings.run_worker:
+                from .worker import Worker
+
+                worker = Worker()
+                worker.start()
+        yield
+        if worker:
+            worker.stop()
+
+    app = FastAPI(title="Warehouse Management System", version="0.3.0", lifespan=lifespan,
+                  docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+
+    for r in (auth, orders, inventory, counts, warehouses, planning, insights):
+        app.include_router(r.router)
+
+    @app.exception_handler(OrderError)
+    @app.exception_handler(POError)
+    @app.exception_handler(StockError)
+    async def business_rule(_: Request, exc: ValueError):
+        return JSONResponse({"detail": str(exc)}, status_code=409)
+
+    @app.get("/api/health", tags=["system"])
+    def health():
+        with database.SessionLocal() as s:
+            s.execute(text("select 1"))
+        return {"ok": True, "demo": settings.demo}
+
+    @app.websocket("/api/ws")
+    async def ws(socket: WebSocket):
+        with database.SessionLocal() as s:
+            user = websocket_user(socket, s)
+        if not user:
+            await socket.close(code=4401)
+            return
+        await hub.connect(socket)
+        try:
+            while True:
+                await socket.receive_text()  # clients send pings; we only push
+        except WebSocketDisconnect:
+            pass
+        finally:
+            hub.disconnect(socket)
+
+    # --- the React app ------------------------------------------------------
+    dist = (ROOT / settings.frontend_dist) if not Path(settings.frontend_dist).is_absolute() else Path(settings.frontend_dist)
+    if (dist / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        if path.startswith("api/"):
+            return JSONResponse({"detail": "Not found"}, status_code=404)
+        file = dist / path
+        if path and file.is_file() and dist in file.resolve().parents:
+            return FileResponse(file)
+        index = dist / "index.html"
+        if index.is_file():
+            return FileResponse(index, headers={"Cache-Control": "no-cache"})
+        return HTMLResponse("<h1>Front end not built</h1><p>Run <code>npm run build</code> in <code>frontend/</code>, "
+                            "or use the dev server on port 5173. The API docs are at <a href='/api/docs'>/api/docs</a>.</p>")
+
+    return app
+
+
+app = create_app()

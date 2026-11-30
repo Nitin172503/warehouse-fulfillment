@@ -1,0 +1,48 @@
+"""Runtime configuration, read from environment variables (prefix WMS_) or a .env file."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="WMS_", env_file=".env", extra="ignore")
+
+    # postgresql+psycopg://user:pass@host/db in production; SQLite works for quick local runs and tests.
+    database_url: str = "sqlite:///./wms.db"
+    secret_key: str = "dev-only-insecure-key-change-me-in-production"  # set WMS_SECRET_KEY in production
+    access_token_minutes: int = 12 * 60
+    cookie_secure: bool = False         # True behind HTTPS
+    run_worker: bool = True             # robots, cameras, nightly forecast, backorder retries
+    simulate_robots: bool = True        # built-in robot fleet; set False when a real fleet manager confirms picks
+    demo: bool = False                  # demo accounts, generated orders, simulated cameras/robots
+    demo_order_interval_s: float = 20.0
+    worker_tick_s: float = 1.0
+    frontend_dist: str = "frontend/dist"
+    # First administrator, created on start-up if that email doesn't exist yet (handy on hosts
+    # without a shell). The password is only used once; change it later on the Account page.
+    admin_email: str | None = None
+    admin_password: str | None = None
+    admin_name: str = "Administrator"
+
+    @field_validator("database_url")
+    @classmethod
+    def _normalise(cls, v: str) -> str:
+        # Hosted Postgres providers hand out postgres:// URLs; SQLAlchemy needs the driver named.
+        if v.startswith("postgres://"):
+            v = "postgresql://" + v[len("postgres://"):]
+        if v.startswith("postgresql://"):
+            v = "postgresql+psycopg://" + v[len("postgresql://"):]
+        return v
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

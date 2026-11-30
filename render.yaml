@@ -1,7 +1,25 @@
+# Render blueprint: one web service (API + front end + background worker) in Docker.
+# The database is external (e.g. Neon free Postgres): paste its connection string as
+# WMS_DATABASE_URL when Render asks.
 services:
   - type: web
-    name: warehouse-fulfillment
+    name: warehouse-wms
     runtime: docker
     plan: free
-    healthCheckPath: /health
+    healthCheckPath: /api/health
     autoDeploy: true
+    envVars:
+      - key: WMS_DATABASE_URL
+        sync: false
+      - key: WMS_SECRET_KEY
+        generateValue: true
+      - key: WMS_DEMO
+        value: "1"
+      - key: WMS_COOKIE_SECURE
+        value: "1"
+      # Your own administrator account, created on first start (the password is used once;
+      # change it afterwards on the Account page).
+      - key: WMS_ADMIN_EMAIL
+        sync: false
+      - key: WMS_ADMIN_PASSWORD
+        sync: false
