@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, make_url
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -33,7 +33,26 @@ def make_engine(url: str) -> Engine:
             cur.close()
 
         return engine
-    return create_engine(url, pool_pre_ping=True, pool_size=10, max_overflow=10)
+    connect_args: dict[str, Any] = {}
+    if is_pooled(url):
+        # PgBouncer (transaction mode) can't keep server-side prepared statements between transactions
+        connect_args["prepare_threshold"] = None
+    # pre_ping + recycle: serverless Postgres (Neon) suspends when idle and drops connections
+    return create_engine(url, pool_pre_ping=True, pool_recycle=300, pool_size=5, max_overflow=5,
+                         connect_args=connect_args)
+
+
+def is_pooled(url: str) -> bool:
+    """Neon's pooled endpoints have '-pooler' in the host name."""
+    return "-pooler." in (make_url(url).host or "")
+
+
+def direct_url(url: str) -> str:
+    """The direct (unpooled) URL for a pooled Neon URL, for migrations; other URLs are returned unchanged."""
+    u = make_url(url)
+    if not is_pooled(url):
+        return url
+    return u.set(host=u.host.replace("-pooler.", ".", 1)).render_as_string(hide_password=False)
 
 
 engine = make_engine(get_settings().database_url)

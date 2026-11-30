@@ -36,7 +36,8 @@ def migrate() -> None:
     root = ROOT if (ROOT / "alembic.ini").is_file() else Path.cwd()  # source checkout or container workdir
     cfg = Config(str(root / "alembic.ini"))
     cfg.set_main_option("script_location", str(root / "migrations"))
-    cfg.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
+    # schema changes go over a direct connection, not through the connection pooler
+    cfg.set_main_option("sqlalchemy.url", database.direct_url(get_settings().database_url).replace("%", "%%"))
     command.upgrade(cfg, "head")
 
 

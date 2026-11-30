@@ -11,3 +11,5 @@ _site/
 *.db-shm
 frontend/node_modules/
 frontend/dist/
+.neon
+node_modules/
