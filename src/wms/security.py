@@ -102,9 +102,11 @@ def websocket_user(ws: WebSocket, db: Session) -> User | None:
 def require(role: Role):
     """Dependency: the signed-in user must have at least `role`."""
 
-    def check(user: User = Depends(current_user)) -> User:
+    def check(user: User = Depends(current_user), db: Session = Depends(get_db)) -> User:
         if ROLE_RANK[Role(user.role)] < ROLE_RANK[role]:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, f"This needs the {role.value} role or higher.")
+            from .roles import label
+
+            raise HTTPException(status.HTTP_403_FORBIDDEN, f"This needs the {label(db, role.value)} role or higher.")
         return user
 
     return check

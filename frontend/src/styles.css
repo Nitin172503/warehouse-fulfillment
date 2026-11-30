@@ -340,3 +340,6 @@ table.compact td, table.compact th { padding-top: 6px; padding-bottom: 6px; }
 .link-box { display: flex; gap: 6px; }
 .link-box .input { flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .pending-row { background: var(--warning-soft); }
+.role-name { grid-template-columns: 1fr 1fr; align-items: center; gap: 10px; margin-bottom: 10px; }
+.role-name label span { display: block; font-weight: 400; font-size: 11px; color: var(--text-muted); }
+@media (max-width: 860px) { .role-name { grid-template-columns: 1fr; gap: 4px; } }

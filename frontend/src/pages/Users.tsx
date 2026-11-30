@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, KeyRound, LogOut, MoreHorizontal, Plus, UserCheck, X } from "lucide-react";
+import { Check, Copy, KeyRound, LogOut, MoreHorizontal, Pencil, Plus, UserCheck, X } from "lucide-react";
 import { api, patch, post } from "../api";
 import { useAuth } from "../auth";
 import { useToast } from "../components/Toasts";
 import { ErrorBox, Modal, PageHead, Pill, Segmented } from "../components/ui";
 import { fmtDateTime, timeAgo } from "../format";
+import { useRoleLabels } from "../roles";
 import type { OneTimeLink, Role, User } from "../types";
 
 const ROLES: { value: Role; help: string }[] = [
@@ -22,7 +23,9 @@ export function UsersPage() {
   const { user: me } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
+  const { roleName } = useRoleLabels();
   const [adding, setAdding] = useState(false);
+  const [renaming, setRenaming] = useState<User | null>(null);
   const [link, setLink] = useState<{ user: User; link: OneTimeLink } | null>(null);
   const [filter, setFilter] = useState<"all" | "active" | "invited" | "deactivated">("all");
   const { data, error } = useQuery({ queryKey: ["users"], queryFn: () => api<User[]>("/api/users") });
@@ -69,9 +72,10 @@ export function UsersPage() {
       <div className="table-wrap"><table>
         <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th className="r">Last sign-in</th><th /></tr></thead>
         <tbody>{people.map((u) => (
-          <tr key={u.id}><td><b>{u.name}</b>{u.id === me?.id && <span className="muted"> (you)</span>}</td><td>{u.email}</td>
+          <tr key={u.id}><td className="nowrap"><b>{u.name}</b>{u.id === me?.id && <span className="muted"> (you)</span>}
+              <button className="btn ghost icon sm" aria-label={`Rename ${u.name}`} title="Rename" onClick={() => setRenaming(u)}><Pencil /></button></td><td>{u.email}</td>
             <td><select className="input" style={{ width: 130 }} value={u.role} disabled={u.id === me?.id || update.isPending} aria-label={`Role for ${u.email}`}
-              onChange={(e) => update.mutate({ id: u.id, body: { role: e.target.value as Role } })}>{ROLES.map((r) => <option key={r.value} value={r.value}>{r.value}</option>)}</select></td>
+              onChange={(e) => update.mutate({ id: u.id, body: { role: e.target.value as Role } })}>{ROLES.map((r) => <option key={r.value} value={r.value}>{roleName(r.value)}</option>)}</select></td>
             <td>{STATUS[u.status]}</td>
             <td className="r" title={fmtDateTime(u.last_login_at)}>{u.last_login_at ? timeAgo(u.last_login_at) : <span className="muted">never</span>}</td>
             <td className="r">{u.id !== me?.id && <UserMenu u={u}
@@ -80,6 +84,7 @@ export function UsersPage() {
         ))}{!people.length && <tr className="empty-row"><td colSpan={6}>Nobody here.</td></tr>}</tbody></table></div>
       <p className="muted" style={{ fontSize: 12 }}>There's no email service, so invite and reset links are shown to you to send yourself (chat, text or email). Each link works once.</p>
       {adding && <AddUser onClose={() => setAdding(false)} onLink={(u, l) => setLink({ user: u, link: l })} />}
+      {renaming && <RenameModal user={renaming} onClose={() => setRenaming(null)} />}
       {link && <LinkModal user={link.user} link={link.link} onClose={() => setLink(null)} />}
     </>
   );
@@ -103,9 +108,10 @@ function UserMenu({ u, onLink, onSignOut, onToggle }: { u: User; onLink: () => v
 function AccountRequests({ users, onDone }: { users: User[]; onDone: () => void }) {
   const toast = useToast();
   const [roles, setRoles] = useState<Record<number, Role>>({});
+  const { roleName } = useRoleLabels();
   const decide = useMutation({
     mutationFn: ({ u, ok }: { u: User; ok: boolean }) => post(`/api/users/${u.id}/${ok ? "approve" : "decline"}`, ok ? { role: roles[u.id] ?? "viewer" } : {}),
-    onSuccess: (_, { u, ok }) => { onDone(); toast("good", ok ? `${u.name} can sign in now` : "Request declined", ok ? `As ${roles[u.id] ?? "viewer"}. Let them know.` : undefined); },
+    onSuccess: (_, { u, ok }) => { onDone(); toast("good", ok ? `${u.name} can sign in now` : "Request declined", ok ? `As ${roleName(roles[u.id] ?? "viewer")}. Let them know.` : undefined); },
     onError: (e: Error) => toast("critical", "Couldn't record the decision", e.message),
   });
   return (
@@ -114,7 +120,7 @@ function AccountRequests({ users, onDone }: { users: User[]; onDone: () => void 
       <table className="compact"><tbody>{users.map((u) => (
         <tr key={u.id}><td><b>{u.name}</b><div className="muted" style={{ fontSize: 12 }}>{u.email} · {timeAgo(u.created_at)}</div></td>
           <td><select className="input" style={{ width: 150 }} aria-label={`Role for ${u.email}`} value={roles[u.id] ?? "viewer"} onChange={(e) => setRoles({ ...roles, [u.id]: e.target.value as Role })}>
-            {ROLES.map((r) => <option key={r.value} value={r.value}>{r.value}</option>)}</select></td>
+            {ROLES.map((r) => <option key={r.value} value={r.value}>{roleName(r.value)}</option>)}</select></td>
           <td className="r nowrap"><button className="btn sm primary" disabled={decide.isPending} onClick={() => decide.mutate({ u, ok: true })}><Check />Approve</button>{" "}
             <button className="btn sm" disabled={decide.isPending} onClick={() => decide.mutate({ u, ok: false })}><X />Decline</button></td></tr>
       ))}</tbody></table>
@@ -140,6 +146,7 @@ function AddUser({ onClose, onLink }: { onClose: () => void; onLink: (u: User, l
   const toast = useToast();
   const qc = useQueryClient();
   const [f, setF] = useState({ name: "", email: "", role: "operator" as Role, password: "" });
+  const { roleName } = useRoleLabels();
   const [mode, setMode] = useState<"invite" | "password">("invite");
   const [err, setErr] = useState("");
   const save = useMutation({
@@ -158,13 +165,31 @@ function AddUser({ onClose, onLink }: { onClose: () => void; onLink: (u: User, l
       <div className="field"><label htmlFor="un">Name</label><input id="un" className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
       <div className="field"><label htmlFor="ue">Email</label><input id="ue" className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
       <div className="field"><label htmlFor="ur">Role</label><select id="ur" className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>
-        {ROLES.map((r) => <option key={r.value} value={r.value}>{r.value} · {r.help}</option>)}</select></div>
+        {ROLES.map((r) => <option key={r.value} value={r.value}>{roleName(r.value)} · {r.help}</option>)}</select></div>
       <div className="field"><span className="label">How they get in</span>
         <Segmented label="How they get in" value={mode} onChange={setMode} options={[{ value: "invite", label: "Invite link (recommended)" }, { value: "password", label: "Temporary password" }]} />
         <span className="hint">{mode === "invite" ? "You get a one-time link to send them; they choose their own password." : "You choose a password and tell them; they can change it under Account."}</span></div>
       {mode === "password" && <div className="field"><label htmlFor="up">Temporary password</label><input id="up" className="input" type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
         <span className="hint">At least 10 characters.</span></div>}
       <div className="form-err">{err}</div>
+    </Modal>
+  );
+}
+
+function RenameModal({ user, onClose }: { user: User; onClose: () => void }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [name, setName] = useState(user.name);
+  const save = useMutation({
+    mutationFn: () => patch(`/api/users/${user.id}`, { name: name.trim() }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["users"] }); toast("good", "Name changed"); onClose(); },
+    onError: (e: Error) => toast("critical", "Couldn't rename", e.message),
+  });
+  return (
+    <Modal title={`Rename ${user.name}`} subtitle={user.email} onClose={onClose} width={420}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!name.trim() || name.trim() === user.name || save.isPending} onClick={() => save.mutate()}>Save</button></>}>
+      <div className="field"><label htmlFor="rn">Name</label><input id="rn" className="input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && name.trim() && save.mutate()} /></div>
     </Modal>
   );
 }

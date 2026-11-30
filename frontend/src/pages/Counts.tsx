@@ -133,7 +133,7 @@ function Approvals({ items }: { items: StockCount[] }) {
           <td className="r nowrap"><b>{(c.variance ?? 0) > 0 ? "+" : ""}{fmtInt(c.variance)}</b><div className="muted sub-num">{fmtMoney(c.value)}</div></td>
           <td>{reasonLabel(c.reason)}{c.note && <div className="muted" style={{ fontSize: 12 }}>{c.note}</div>}</td>
           <td className="nowrap">{c.counted_by ?? "—"}<div className="muted" style={{ fontSize: 12 }}>{timeAgo(c.counted_at)}</div></td>
-          <td className="nowrap">{can("manager") ? (c.counted_by === user?.name && user?.role !== "admin" ? <span className="muted">Needs another manager</span> : <div className="decide">
+          <td className="nowrap">{can("manager") ? (c.counted_by === user?.name && user?.role !== "admin" ? <span className="muted">Needs someone else to approve</span> : <div className="decide">
             <input className="input" placeholder="Note" aria-label="Decision note" value={notes[c.id] ?? ""} onChange={(e) => setNotes({ ...notes, [c.id]: e.target.value })} />
             <button className="btn sm primary" disabled={decide.isPending} onClick={() => decide.mutate({ id: c.id, ok: true })}><Check />Approve</button>
             <button className="btn sm" disabled={decide.isPending} onClick={() => decide.mutate({ id: c.id, ok: false })}><X />Reject</button></div>)

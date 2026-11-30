@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Eye, EyeOff, ShieldCheck, Warehouse } from "lucide-react";
 import { api, post } from "../api";
 import { useAuth } from "../auth";
+import { useRoleLabels } from "../roles";
 import type { AuthConfig, Role, User } from "../types";
 
 const ROLE_HELP: Record<string, string> = {
@@ -52,6 +53,7 @@ function PasswordInput({ id, value, onChange, autoComplete, label = "Password", 
 }
 
 function DemoAccounts({ cfg, roles, onPick, busy }: { cfg?: AuthConfig; roles: Role[]; onPick: (email: string, pw: string) => void; busy: boolean }) {
+  const { roleName } = useRoleLabels();
   if (!cfg?.demo || !cfg.demo_password) return null;
   const accounts = cfg.demo_accounts.filter((a) => roles.includes(a.role));
   return (
@@ -63,7 +65,7 @@ function DemoAccounts({ cfg, roles, onPick, busy }: { cfg?: AuthConfig; roles: R
         {accounts.map((a) => (
           <button key={a.email} type="button" disabled={busy} onClick={() => onPick(a.email, cfg.demo_password!)}>
             <div className="avatar" aria-hidden>{a.role[0].toUpperCase()}</div>
-            <div><b style={{ textTransform: "capitalize" }}>{a.role}</b> <span className="muted" style={{ fontSize: 12 }}>{a.email}</span><small>{ROLE_HELP[a.role]}</small></div>
+            <div><b>{roleName(a.role)}</b> <span className="muted" style={{ fontSize: 12 }}>{a.email}</span><small>{ROLE_HELP[a.role]}</small></div>
           </button>
         ))}
       </div>

@@ -5,7 +5,8 @@ import { Activity, Factory, Package, Users } from "lucide-react";
 import { api, patch } from "../api";
 import { useToast } from "../components/Toasts";
 import { ErrorBox, PageHead, Spinner } from "../components/ui";
-import type { InventoryRules } from "../types";
+import { DEFAULT_ROLE_LABELS, ROLE_ORDER, useRoleLabels } from "../roles";
+import type { InventoryRules, Role } from "../types";
 
 /** Admin-only: system-wide rules, plus shortcuts to everything an admin manages. */
 export function SettingsPage() {
@@ -50,6 +51,7 @@ export function SettingsPage() {
           <button className="btn primary" disabled={!valid || save.isPending} onClick={() => save.mutate()}>Save</button>
         </div>
         <div className="stack">
+        <RoleNames />
         <div className="card">
           <div className="card-head"><h3>Sign-in</h3></div>
           <label className="chk"><input type="checkbox" checked={!!authCfg?.allow_signup} disabled={!authCfg || signup.isPending}
@@ -69,5 +71,48 @@ export function SettingsPage() {
         </div>
       </div>
     </>
+  );
+}
+
+const ROLE_WHAT: Record<Role, string> = {
+  viewer: "Can look at everything, change nothing",
+  operator: "Orders, receiving, counting and moving stock",
+  manager: "Also approvals, sites, forecasts, products",
+  admin: "Everything, including users and settings",
+};
+
+/** Rename the roles to match your organisation. Only the names change, not what each role can do. */
+function RoleNames() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { labels } = useRoleLabels();
+  const [form, setForm] = useState<Record<Role, string> | null>(null);
+  useEffect(() => { if (!form) setForm(labels); }, [labels, form]);
+  const save = useMutation({
+    mutationFn: () => patch<Record<Role, string>>("/api/settings/roles", form),
+    onSuccess: (r) => { setForm(r); qc.invalidateQueries({ queryKey: ["auth-config"] }); toast("good", "Role names saved", "Everyone sees the new names right away."); },
+    onError: (e: Error) => toast("critical", "Couldn't save role names", e.message),
+  });
+  if (!form) return null;
+  const names = ROLE_ORDER.map((r) => form[r].trim().toLowerCase() || DEFAULT_ROLE_LABELS[r].toLowerCase());
+  const dupes = new Set(names).size !== names.length;
+  const changed = ROLE_ORDER.some((r) => (form[r].trim() || DEFAULT_ROLE_LABELS[r]) !== labels[r]);
+  return (
+    <div className="card">
+      <div className="card-head"><h3>Role names</h3></div>
+      <p className="hint" style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 0 }}>Call the roles whatever your team calls them, like “Picker” instead of Operator. Only the names change, not what each role can do.</p>
+      {ROLE_ORDER.map((r) => (
+        <div className="field role-name" key={r}>
+          <label htmlFor={`role-${r}`}>{DEFAULT_ROLE_LABELS[r]}<span>{ROLE_WHAT[r]}</span></label>
+          <input id={`role-${r}`} className="input" maxLength={30} value={form[r]} placeholder={DEFAULT_ROLE_LABELS[r]} onChange={(e) => setForm({ ...form, [r]: e.target.value })} />
+        </div>
+      ))}
+      {dupes && <p className="form-err">Each role needs a different name.</p>}
+      <div style={{ display: "flex", gap: 8 }}>
+        <button className="btn primary" disabled={!changed || dupes || save.isPending} onClick={() => save.mutate()}>Save names</button>
+        <button className="btn" disabled={save.isPending || ROLE_ORDER.every((r) => labels[r] === DEFAULT_ROLE_LABELS[r])}
+          onClick={() => setForm({ ...DEFAULT_ROLE_LABELS })}>Use the standard names</button>
+      </div>
+    </div>
   );
 }

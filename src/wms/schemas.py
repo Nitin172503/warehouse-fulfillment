@@ -35,6 +35,18 @@ class ApproveIn(BaseModel):
     role: str = Field(default="viewer", pattern="^(viewer|operator|manager|admin)$")
 
 
+class RoleLabelsIn(BaseModel):
+    """New display names; leave a field out to keep it, send "" to restore the default."""
+    admin: str | None = Field(default=None, max_length=30)
+    manager: str | None = Field(default=None, max_length=30)
+    operator: str | None = Field(default=None, max_length=30)
+    viewer: str | None = Field(default=None, max_length=30)
+
+
+class ProfileIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
 class AuthSettingsIn(BaseModel):
     allow_signup: bool | None = None
 
