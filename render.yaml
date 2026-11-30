@@ -6,6 +6,7 @@ services:
     name: warehouse-wms
     runtime: docker
     plan: free
+    region: ohio  # same area as the Neon database (aws-us-east-2), so every query stays short
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
