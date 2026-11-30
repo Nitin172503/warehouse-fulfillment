@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,7 +12,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="WMS_", env_file=".env", extra="ignore")
 
     # postgresql+psycopg://user:pass@host/db in production; SQLite works for quick local runs and tests.
-    database_url: str = "sqlite:///./wms.db"
+    # WMS_DATABASE_URL wins; DATABASE_URL (what Neon, Render and most hosts set) is the fallback.
+    # With Neon, use the pooled URL here: migrations automatically use the direct one.
+    database_url: str = Field(default="sqlite:///./wms.db", validation_alias=AliasChoices("WMS_DATABASE_URL", "DATABASE_URL"))
     secret_key: str = "dev-only-insecure-key-change-me-in-production"  # set WMS_SECRET_KEY in production
     access_token_minutes: int = 12 * 60
     cookie_secure: bool = False         # True behind HTTPS

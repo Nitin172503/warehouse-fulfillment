@@ -157,7 +157,7 @@ All settings are environment variables (or a `.env` file):
 
 | Variable | Default | |
 |---|---|---|
-| `WMS_DATABASE_URL` | `sqlite:///./wms.db` | `postgresql://user:pass@host/db` in production |
+| `WMS_DATABASE_URL` | `sqlite:///./wms.db` | `postgresql://user:pass@host/db` in production; falls back to `DATABASE_URL` if unset |
 | `WMS_SECRET_KEY` | dev-only value | **Set in production**: signs session tokens |
 | `WMS_COOKIE_SECURE` | `0` | `1` when served over HTTPS (the Docker image defaults to `1`) |
 | `WMS_DEMO` | `0` | Demo accounts, generated orders, simulated cameras, autopilot |
@@ -179,7 +179,10 @@ front end, and builds the Docker image.
 
 ## Deploying (free: Render + Neon)
 
-1. Create a free PostgreSQL database at [neon.tech](https://neon.tech) and copy its connection string.
+1. Create a free PostgreSQL database at [neon.tech](https://neon.tech) and copy its **pooled** connection string
+   (the host contains `-pooler`). The app uses it for normal traffic and switches to the direct connection by
+   itself for migrations. With the Neon CLI: `neon init` links this repo (`.neon`, `neon.ts`) and `neon deploy`
+   pulls `DATABASE_URL` into `.env`.
 2. Click **Deploy to Render** above (or Render → New → Blueprint → this repo). Paste the Neon string as
    `WMS_DATABASE_URL`, and your email and a password (10+ characters) as `WMS_ADMIN_EMAIL` and
    `WMS_ADMIN_PASSWORD`. Render generates `WMS_SECRET_KEY` and builds the Docker image.
