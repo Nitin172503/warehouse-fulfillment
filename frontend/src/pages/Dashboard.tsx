@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Bot, Boxes, CheckCircle2, ClipboardList, Clock, PackageCheck, ShoppingCart, Truck } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bot, Boxes, CheckCircle2, Circle, ClipboardList, Clock, PackageCheck, ShoppingCart, Truck, X } from "lucide-react";
 import { api } from "../api";
 import { LineChart } from "../components/LineChart";
 import { Delta, ErrorBox, Kpi, PageHead, Pill, Segmented, Spinner, type Level } from "../components/ui";
 import { actorLabel, fmtCompact, fmtDay, fmtDuration, fmtInt, fmtMoney, timeAgo } from "../format";
-import type { AuditEntry, Dashboard, Warehouse } from "../types";
+import { useAuth } from "../auth";
+import { useRoleLabels } from "../roles";
+import type { AuditEntry, Dashboard, Home, Warehouse } from "../types";
 
 export function DashboardPage() {
   const [range, setRange] = useState<"auto" | "24h" | "7d" | "14d" | "30d">("auto");
@@ -21,7 +23,8 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHead title="Dashboard" subtitle="How the network is doing right now." />
+      <PageHead title={greeting()} subtitle="Here's what needs you, then how the network is doing." />
+      <YourWork />
       <div className="kpis">
         <Kpi icon={<ShoppingCart />} label="Orders (24 h)" value={fmtCompact(k.orders_24h)} title={fmtInt(k.orders_24h)} spark={data.trends.orders}
           delta={<Delta now={k.orders_24h} prev={k.orders_prev_24h} />} sub={`${fmtInt(k.open_orders)} open right now`} href="/orders" />
@@ -92,5 +95,60 @@ export function DashboardPage() {
         </div>
       </div>
     </>
+  );
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+}
+
+/** What this person should do next, by role, plus the admin's first-steps checklist. */
+function YourWork() {
+  const { user } = useAuth();
+  const { roleName } = useRoleLabels();
+  const { data } = useQuery({ queryKey: ["home"], queryFn: () => api<Home>("/api/home"), refetchInterval: 60_000 });
+  const hideKey = `wms-setup-hidden-${user?.id ?? 0}`;
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(hideKey) === "1"; } catch { return false; } });
+  if (!data) return null;
+  const setup = data.setup;
+  const showSetup = setup && !hidden && setup.done < setup.total;
+  if (!data.tasks.length && !showSetup) return null;
+  const hide = () => { setHidden(true); try { localStorage.setItem(hideKey, "1"); } catch { /* session only */ } };
+  const lvl: Record<string, Level> = { critical: "critical", warning: "warning", info: "info" };
+  return (
+    <div className={`cols your-work${showSetup && data.tasks.length ? "" : " single"}`}>
+      {data.tasks.length > 0 && (
+        <div className="card">
+          <div className="card-head"><h2>Your work</h2><span className="hint">as {roleName(data.role)}</span></div>
+          <div className="task-grid">
+            {data.tasks.map((t) => (
+              <Link key={t.kind} to={t.link} className={`task ${t.level}`}>
+                <span className="n num">{fmtCompact(t.count)}</span>
+                <span className="t"><b>{t.title}</b><span>{t.detail}</span></span>
+                <ArrowRight className="go" />
+                <span className="sr-only">{lvl[t.level]}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+      {showSetup && setup && (
+        <div className="card setup">
+          <div className="card-head"><h2>Set up your warehouse</h2><span className="hint">{setup.done} of {setup.total} done</span>
+            <div className="right"><button className="btn ghost icon sm" onClick={hide} aria-label="Hide the setup checklist"><X /></button></div></div>
+          <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={setup.total} aria-valuenow={setup.done}><i style={{ width: `${(setup.done / setup.total) * 100}%` }} /></div>
+          <ul className="checklist">
+            {setup.items.map((i) => (
+              <li key={i.key} className={i.done ? "done" : ""}>
+                {i.done ? <CheckCircle2 className="ok" /> : <Circle />}
+                <div><b>{i.title}</b>{!i.done && <span>{i.detail}</span>}</div>
+                {!i.done && i.link && <Link to={i.link} className="btn sm">Open</Link>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }

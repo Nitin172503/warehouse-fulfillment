@@ -23,7 +23,7 @@ export function OrdersPage() {
   const openId = params.get("id");
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState(q);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(() => params.get("new") === "1");  // opened from search: "New order"
   useEffect(() => setPage(0), [status, q]);
   useEffect(() => { const t = setTimeout(() => update({ q: search || null }), 300); return () => clearTimeout(t); }, [search]); // eslint-disable-line
 

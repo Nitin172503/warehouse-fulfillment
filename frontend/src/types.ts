@@ -12,6 +12,12 @@ export interface User {
   last_login_at: string | null;
 }
 
+export interface HomeTask { count: number; title: string; detail: string; link: string; kind: string; level: "critical" | "warning" | "info" }
+export interface SetupItem { key: string; title: string; detail: string; link: string | null; done: boolean; optional?: boolean }
+export interface Home { role: Role; tasks: HomeTask[]; setup: { items: SetupItem[]; done: number; total: number } | null }
+export interface SearchHit { id: number; label: string; sub: string; link: string }
+export interface SearchResults { orders: SearchHit[]; products: SearchHit[]; bins: SearchHit[]; people: SearchHit[] }
+
 export interface AuthConfig { demo: boolean; allow_signup: boolean; role_labels: Record<Role, string>; demo_accounts: { email: string; name: string; role: Role }[]; demo_password: string | null }
 export interface OneTimeLink { url: string; expires_at: string; kind: "invite" | "reset" }
 
