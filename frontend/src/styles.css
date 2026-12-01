@@ -463,3 +463,12 @@ svg.map.large { width: 100%; height: auto; display: block; }
 .map-stage.fit svg.map.large { max-height: calc(100vh - 300px); width: 100%; }
 .mini-stats.four { grid-template-columns: repeat(4, 1fr); }
 @media (max-width: 860px) { .mini-stats.four { grid-template-columns: repeat(2, 1fr); } }
+/* live feedback: no sideways scroll in the sidebar; Your work doesn't stretch to the checklist */
+.side { overflow-x: hidden; }
+.side-tools { min-width: 0; } .search-btn { min-width: 0; } .search-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-foot .live { padding-left: 4px; }
+.theme-switch button { padding: 4px 6px; }
+.your-work { align-items: start; }
+.side-foot { grid-template-columns: minmax(0, 1fr); }
+.userbox { gap: 8px; padding: 8px; min-width: 0; }
+.userbox .btn.icon { padding: 5px; }
