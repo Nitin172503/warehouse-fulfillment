@@ -12,7 +12,12 @@ export interface User {
   last_login_at: string | null;
 }
 
-export interface HomeTask { count: number; title: string; detail: string; link: string; kind: string; level: "critical" | "warning" | "info" }
+export interface HomeTask {
+  count: number; title: string; detail: string; link: string; kind: string; level: "critical" | "warning" | "info";
+  preview: { label: string; sub: string; link: string }[]; oldest_at: string | null;
+  progress: { done: number; total: number; label: string } | null;
+  action: { label: string; link?: string; post?: string; confirm?: string } | null;
+}
 export interface SetupItem { key: string; title: string; detail: string; link: string | null; done: boolean; optional?: boolean }
 export interface Home { role: Role; tasks: HomeTask[]; setup: { items: SetupItem[]; done: number; total: number } | null }
 export interface SearchHit { id: number; label: string; sub: string; link: string }

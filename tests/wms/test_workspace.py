@@ -53,3 +53,27 @@ def test_floor_heat_data_and_bin_pick_list(operator, db_session):
     floor = operator.get(f"/api/warehouses/{north.id}/floor").json()
     b = next(b for b in floor["bins"] if b["id"] == alloc.location_id)
     assert b["picks_7d"] == 2 and "last_counted_at" in b and "capacity" in b
+
+
+def test_home_cards_have_previews_and_ship_all(operator, db_session):
+    from .test_operations import run_robots
+
+    a, b = place(db_session, [(1, 1)]), place(db_session, [(2, 1)])
+    run_robots(db_session)
+    home = operator.get("/api/home").json()
+    ship = next(t for t in home["tasks"] if t["kind"] == "ship")
+    assert ship["count"] >= 2 and ship["preview"] and ship["oldest_at"] and ship["action"]["post"] == "/api/orders/ship-ready"
+    r = operator.post("/api/orders/ship-ready", json={})
+    assert r.status_code == 200 and {a.number, b.number} <= set(r.json()["numbers"])
+    assert all(t["kind"] != "ship" for t in operator.get("/api/home").json()["tasks"])
+
+
+def test_count_card_shows_progress(operator, db_session):
+    counting.schedule_cycle_counts(db_session, per_site=2)
+    db_session.commit()
+    card = next(t for t in operator.get("/api/home").json()["tasks"] if t["kind"] == "count")
+    assert card["progress"]["total"] == 6 and card["progress"]["done"] == 0 and len(card["preview"]) == 3
+
+
+def test_viewer_cannot_ship_all(viewer):
+    assert viewer.post("/api/orders/ship-ready", json={}).status_code == 403
