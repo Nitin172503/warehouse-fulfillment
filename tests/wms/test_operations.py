@@ -208,3 +208,23 @@ def test_site_share_is_smoothed_after_go_live(db_session):
     central = wh(db, "CENTRAL").id
     assert 0.30 < shares[(central, 1)] < 0.40
     assert not forecasting.replenish(db)  # opening stock is healthy: nothing to order
+
+
+def test_dashboard_ranges_and_typical_ship_time(manager, db_session):
+    from datetime import timedelta
+
+    from wms.db import utcnow
+
+    db = db_session
+    fast = place(db, [(1, 1)])
+    slow = place(db, [(2, 1)])
+    now = utcnow()
+    fast.created_at, fast.shipped_at, fast.status = now - timedelta(minutes=5), now - timedelta(minutes=4), "shipped"
+    slow.created_at, slow.shipped_at, slow.status = now - timedelta(hours=30), now - timedelta(minutes=1), "shipped"
+    db.commit()
+    d = manager.get("/api/dashboard").json()
+    assert d["kpis"]["median_cycle_s"] == 60  # the 30-hour leftover doesn't count
+    assert d["series"]["range"] == "24h" and len(d["series"]["points"]) == 24  # new site: hourly
+    assert len(d["trends"]["orders"]) == 24 and sum(d["trends"]["shipped"]) == 2
+    assert len(manager.get("/api/dashboard?range=7d").json()["series"]["points"]) == 7
+    assert manager.get("/api/dashboard?range=1y").status_code == 422

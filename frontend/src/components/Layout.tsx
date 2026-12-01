@@ -1,12 +1,33 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Boxes, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Package, Settings, ShoppingCart, UserCog, Users, Warehouse } from "lucide-react";
+import { Activity, Boxes, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Monitor, Moon, Package, Settings, ShoppingCart, Sun, UserCog, Users, Warehouse } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useLiveUpdates } from "../realtime";
 import { useRoleLabels } from "../roles";
+import { useTheme, type ThemeChoice } from "../theme";
 import type { Dashboard } from "../types";
+
+function ThemeSwitch() {
+  const [choice, setChoice] = useTheme();
+  const opts: [ThemeChoice, React.ReactNode, string][] = [["light", <Sun key="l" />, "Light"], ["system", <Monitor key="s" />, "Match system"], ["dark", <Moon key="d" />, "Dark"]];
+  return (
+    <div className="theme-switch" role="group" aria-label="Colour theme">
+      {opts.map(([v, icon, label]) => <button key={v} type="button" aria-pressed={choice === v} title={label} aria-label={label} onClick={() => setChoice(v)}>{icon}</button>)}
+    </div>
+  );
+}
+
+function DemoBadge() {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="demo-badge">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} onBlur={() => setTimeout(() => setOpen(false), 150)}><Info size={12} />Demo</button>
+      {open && <span className="popover" role="note">Demo mode: orders arrive automatically, robots and cameras are simulated, and an autopilot ships orders and approves and receives purchase orders after a few minutes.</span>}
+    </span>
+  );
+}
 
 export function Layout() {
   const { user, logout, can } = useAuth();
@@ -25,7 +46,7 @@ export function Layout() {
   return (
     <div className="app">
       <aside className={`side${open ? " open" : ""}`} aria-label="Main navigation">
-        <div className="brand"><div className="logo"><Warehouse size={18} /></div><div>Warehouse Control<small>Inventory & fulfillment</small></div></div>
+        <div className="brand"><div className="logo"><Warehouse size={18} /></div><div>Warehouse Control<small>Inventory & fulfillment {cfg?.demo && <DemoBadge />}</small></div></div>
         <nav className="nav">
           {link("/", <LayoutDashboard />, "Dashboard")}
           <div className="nav-group">Operations</div>
@@ -43,7 +64,10 @@ export function Layout() {
           {can("admin") && link("/settings", <Settings />, "Settings")}
         </nav>
         <div className="side-foot">
-          <span className={`live${live ? " on" : ""}`} title={live ? "Receiving live updates" : "Reconnecting…"}><i />{live ? "Live" : "Reconnecting…"}</span>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <span className={`live${live ? " on" : ""}`} title={live ? "Receiving live updates" : "Reconnecting…"}><i />{live ? "Live" : "Reconnecting…"}</span>
+            <ThemeSwitch />
+          </div>
           <div className="userbox">
             <div className="avatar" aria-hidden>{user?.name.slice(0, 1).toUpperCase()}</div>
             <div className="who"><b>{user?.name}</b><span>{roleName(user?.role)}</span></div>
@@ -60,11 +84,6 @@ export function Layout() {
           <span className={`live${live ? " on" : ""}`} style={{ marginLeft: "auto" }}><i />{live ? "Live" : ""}</span>
         </div>
         <main className="main">
-          {cfg?.demo && (
-            <div className="demo-banner"><Info />
-              <span>Demo mode: orders arrive automatically, robots and cameras are simulated, and an autopilot approves and receives purchase orders after a few minutes.</span>
-            </div>
-          )}
           <Outlet />
         </main>
       </div>

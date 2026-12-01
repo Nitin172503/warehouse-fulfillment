@@ -1,14 +1,17 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Bot, Boxes, CheckCircle2, ClipboardList, Clock, PackageCheck, ShoppingCart, Truck } from "lucide-react";
 import { api } from "../api";
 import { LineChart } from "../components/LineChart";
-import { ErrorBox, Kpi, PageHead, Pill, Spinner, type Level } from "../components/ui";
-import { actorLabel, fmtDay, fmtDuration, fmtInt, fmtMoney, timeAgo } from "../format";
+import { Delta, ErrorBox, Kpi, PageHead, Pill, Segmented, Spinner, type Level } from "../components/ui";
+import { actorLabel, fmtCompact, fmtDay, fmtDuration, fmtInt, fmtMoney, timeAgo } from "../format";
 import type { AuditEntry, Dashboard, Warehouse } from "../types";
 
 export function DashboardPage() {
-  const { data, error } = useQuery({ queryKey: ["dashboard"], queryFn: () => api<Dashboard>("/api/dashboard"), refetchInterval: 30_000 });
+  const [range, setRange] = useState<"auto" | "24h" | "7d" | "14d" | "30d">("auto");
+  const { data, error } = useQuery({ queryKey: ["dashboard", range], queryFn: () => api<Dashboard>(`/api/dashboard?range=${range}`), refetchInterval: 30_000,
+    placeholderData: (prev) => prev });
   const { data: whs } = useQuery({ queryKey: ["warehouses"], queryFn: () => api<Warehouse[]>("/api/warehouses") });
   const { data: recent } = useQuery({ queryKey: ["activity", "recent"], queryFn: () => api<AuditEntry[]>("/api/activity?limit=8") });
 
@@ -20,9 +23,12 @@ export function DashboardPage() {
     <>
       <PageHead title="Dashboard" subtitle="How the network is doing right now." />
       <div className="kpis">
-        <Kpi icon={<ShoppingCart />} label="Orders (24 h)" value={fmtInt(k.orders_24h)} sub={`${fmtInt(k.open_orders)} open right now`} href="/orders" />
-        <Kpi icon={<Truck />} label="Shipped (24 h)" value={fmtInt(k.shipped_24h)} sub={`${fmtInt(k.ready_to_ship)} ready to ship`} href="/orders?status=picked" />
-        <Kpi icon={<Clock />} label="Order to ship" value={fmtDuration(k.avg_cycle_s)} sub={k.p95_cycle_s ? `95% within ${fmtDuration(k.p95_cycle_s)}` : "average, last 24 h"} />
+        <Kpi icon={<ShoppingCart />} label="Orders (24 h)" value={fmtCompact(k.orders_24h)} title={fmtInt(k.orders_24h)} spark={data.trends.orders}
+          delta={<Delta now={k.orders_24h} prev={k.orders_prev_24h} />} sub={`${fmtInt(k.open_orders)} open right now`} href="/orders" />
+        <Kpi icon={<Truck />} label="Shipped (24 h)" value={fmtCompact(k.shipped_24h)} title={fmtInt(k.shipped_24h)} spark={data.trends.shipped}
+          delta={<Delta now={k.shipped_24h} prev={k.shipped_prev_24h} />} sub={`${fmtInt(k.ready_to_ship)} ready to ship`} href="/orders?status=picked" />
+        <Kpi icon={<Clock />} label="Typical time to ship" value={fmtDuration(k.median_cycle_s)}
+          sub={k.p95_cycle_s ? `95% within ${fmtDuration(k.p95_cycle_s)} · orders placed in the last 24 h` : "no orders shipped in the last 24 h"} />
         <Kpi icon={<AlertTriangle />} label="Backordered" value={fmtInt(k.backordered)} sub={k.backordered ? "waiting for stock" : "every order has stock"} href="/orders?status=backordered" />
         <Kpi icon={<Bot />} label="Robots busy" value={`${k.robots_busy}/${k.robots_total}`} sub={`${fmtInt(k.queued_jobs)} pick jobs queued`} href="/warehouses" />
         <Kpi icon={<Boxes />} label="Inventory accuracy" value={k.inventory_accuracy != null ? `${k.inventory_accuracy}%` : "—"}
@@ -33,12 +39,17 @@ export function DashboardPage() {
 
       <div className="cols">
         <div className="card">
-          <div className="card-head"><h2>Orders per day</h2><span className="hint">last 14 days</span>
-            <div className="right legend"><span className="ln" style={{ "--c": "var(--series-1)" } as React.CSSProperties}>Received</span>
-              <span className="ln" style={{ "--c": "var(--series-2)" } as React.CSSProperties}>Shipped</span></div></div>
-          <LineChart labels={data.orders_per_day.map((d) => fmtDay(d.day))} series={[
-            { name: "Received", color: "var(--series-1)", values: data.orders_per_day.map((d) => d.received) },
-            { name: "Shipped", color: "var(--series-2)", values: data.orders_per_day.map((d) => d.shipped) },
+          <div className="card-head"><h2>Orders {data.series.range === "24h" ? "per hour" : "per day"}</h2>
+            <div className="right">
+              <span className="legend"><span className="ln" style={{ "--c": "var(--series-1)" } as React.CSSProperties}>Received</span>
+                <span className="ln" style={{ "--c": "var(--series-2)" } as React.CSSProperties}>Shipped</span></span>
+              <Segmented label="Time range" value={range === "auto" ? data.series.range : range} onChange={setRange}
+                options={[{ value: "24h", label: "24 h" }, { value: "7d", label: "7 d" }, { value: "14d", label: "14 d" }, { value: "30d", label: "30 d" }]} />
+            </div></div>
+          <LineChart labels={data.series.points.map((p) => data.series.range === "24h"
+            ? new Date(p.t).toLocaleTimeString(undefined, { hour: "numeric" }) : fmtDay(p.t))} series={[
+            { name: "Received", color: "var(--series-1)", values: data.series.points.map((p) => p.received) },
+            { name: "Shipped", color: "var(--series-2)", values: data.series.points.map((p) => p.shipped) },
           ]} />
         </div>
         <div className="card">
@@ -64,7 +75,7 @@ export function DashboardPage() {
                   <tr key={w.id}><td><b>{w.code}</b> <span className="muted">{w.name}</span></td>
                     <td>{w.online ? <Pill level="good">Online</Pill> : <Pill level="critical">Offline</Pill>}</td>
                     <td className="r">{w.robots.filter((r) => r.status === "picking").length}/{w.robots.length}</td>
-                    <td className="r">{w.queued_jobs}</td><td className="r">{fmtInt(w.units_on_hand)}</td></tr>
+                    <td className="r">{w.queued_jobs}</td><td className="r" title={fmtInt(w.units_on_hand)}>{fmtCompact(w.units_on_hand)}</td></tr>
                 ))}
               </tbody>
             </table>
