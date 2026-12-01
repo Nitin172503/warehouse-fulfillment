@@ -21,15 +21,52 @@ def plural(n: int, word: str) -> str:
 router = APIRouter(prefix="/api", tags=["dashboard & activity"])
 
 
+def _hourly(db: Session, now, hours: int) -> list[dict]:
+    """Orders received and shipped per hour for the last `hours` hours (oldest first)."""
+    start = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=hours - 1)
+    buckets = [{"t": (start + timedelta(hours=i)).isoformat() + "Z", "received": 0, "shipped": 0} for i in range(hours)]
+    for (c,) in db.execute(select(Order.created_at).where(Order.created_at >= start)):
+        i = int((c - start).total_seconds() // 3600)
+        if 0 <= i < hours:
+            buckets[i]["received"] += 1
+    for (s_,) in db.execute(select(Order.shipped_at).where(Order.shipped_at.is_not(None), Order.shipped_at >= start)):
+        i = int((s_ - start).total_seconds() // 3600)
+        if 0 <= i < hours:
+            buckets[i]["shipped"] += 1
+    return buckets
+
+
 @router.get("/dashboard")
-def dashboard(me: User = Depends(current_user), db: Session = Depends(get_db)):
+def dashboard(range_: str = Query(default="auto", alias="range", pattern="^(auto|24h|7d|14d|30d)$"),
+              me: User = Depends(current_user), db: Session = Depends(get_db)):
     now = utcnow()
     day_ago = now - timedelta(days=1)
     count = lambda *where: db.scalar(select(func.count()).select_from(Order).where(*where)) or 0  # noqa: E731
     status_counts = dict(db.execute(select(Order.status, func.count()).group_by(Order.status)).all())
     shipped_24h = list(db.execute(select(Order.created_at, Order.shipped_at)
                                   .where(Order.shipped_at.is_not(None), Order.shipped_at >= day_ago)).all())
-    cycle = sorted((s - c).total_seconds() for c, s in shipped_24h)
+    # time to ship: orders placed AND shipped in the last 24 h, so a few old ones (e.g. left over
+    # while the server slept) don't distort it; the median is the "typical" order
+    cycle = sorted((s - c).total_seconds() for c, s in shipped_24h if c >= day_ago)
+    trends = _hourly(db, now, 24)
+    prev = {"orders": count(Order.created_at >= now - timedelta(days=2), Order.created_at < day_ago),
+            "shipped": db.scalar(select(func.count()).select_from(Order).where(
+                Order.shipped_at >= now - timedelta(days=2), Order.shipped_at < day_ago)) or 0}
+    if range_ == "auto":
+        has_history = db.scalar(select(func.count()).select_from(Order).where(Order.created_at < now - timedelta(days=2))) or 0
+        range_ = "14d" if has_history else "24h"
+    if range_ == "24h":
+        series = [{"t": p["t"], "received": p["received"], "shipped": p["shipped"]} for p in trends]
+    else:
+        n = int(range_[:-1])
+        start = (now - timedelta(days=n - 1)).date()
+        rec = dict(db.execute(select(func.date(Order.created_at), func.count()).where(func.date(Order.created_at) >= start)
+                              .group_by(func.date(Order.created_at))).all())
+        shp = dict(db.execute(select(func.date(Order.shipped_at), func.count()).where(
+            Order.shipped_at.is_not(None), func.date(Order.shipped_at) >= start).group_by(func.date(Order.shipped_at))).all())
+        days_ = [start + timedelta(days=i) for i in range(n)]
+        get = lambda d, t: t.get(d, t.get(d.isoformat(), 0))  # noqa: E731 - sqlite returns strings
+        series = [{"t": d.isoformat(), "received": get(d, rec), "shipped": get(d, shp)} for d in days_]
     robots = list(db.scalars(select(Robot)))
     stock_value = db.scalar(select(func.coalesce(func.sum(Stock.on_hand * Product.unit_cost), 0))
                             .join(Product, Stock.product_id == Product.id)) or 0
@@ -87,7 +124,10 @@ def dashboard(me: User = Depends(current_user), db: Session = Depends(get_db)):
             "ready_to_ship": status_counts.get("picked", 0),
             "backordered": status_counts.get("backordered", 0),
             "avg_cycle_s": round(sum(cycle) / len(cycle)) if cycle else None,
+            "median_cycle_s": round(cycle[len(cycle) // 2]) if cycle else None,
             "p95_cycle_s": round(cycle[int(0.95 * (len(cycle) - 1))]) if cycle else None,
+            "orders_prev_24h": prev["orders"],
+            "shipped_prev_24h": prev["shipped"],
             "robots_busy": sum(r.status == "picking" for r in robots),
             "robots_total": len(robots),
             "queued_jobs": db.scalar(select(func.count()).select_from(PickJob).where(PickJob.status == "queued")) or 0,
@@ -100,6 +140,8 @@ def dashboard(me: User = Depends(current_user), db: Session = Depends(get_db)):
             "counts_open": db.scalar(select(func.count()).select_from(StockCount).where(StockCount.status == "open")) or 0,
         },
         "orders_per_day": [{"day": d.isoformat(), "received": key(d, received), "shipped": key(d, shipped)} for d in days],
+        "series": {"range": range_, "points": series},
+        "trends": {"orders": [p["received"] for p in trends], "shipped": [p["shipped"] for p in trends]},
         "attention": attention,
     }
 

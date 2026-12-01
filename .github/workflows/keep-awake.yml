@@ -1,0 +1,20 @@
+# Render's free plan puts the app to sleep after ~15 idle minutes, so the next visitor waits
+# ~50 s. A light health check every 10 minutes keeps it awake (within the free monthly hours
+# for one service). GitHub may delay scheduled runs, and pauses them after 60 days without
+# repository activity; set the APP_URL repository variable to change the address.
+name: Keep the hosted app awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Health check
+        env:
+          APP_URL: ${{ vars.APP_URL || 'https://warehouse-wms-yh3k.onrender.com' }}
+        run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 "$APP_URL/api/health"

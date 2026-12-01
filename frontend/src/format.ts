@@ -3,6 +3,15 @@ import type { Role } from "./types";
 const RANK: Record<Role, number> = { viewer: 0, operator: 1, manager: 2, admin: 3 };
 export const atLeast = (role: Role | undefined, min: Role) => !!role && RANK[role] >= RANK[min];
 
+/** 34,529 → "34.5k", 1,050,000 → "1.05M"; small numbers unchanged. Pair with the exact value in a title. */
+export function fmtCompact(n: number | null | undefined): string {
+  if (n == null) return "–";
+  const a = Math.abs(n);
+  if (a < 10_000) return Math.round(n).toLocaleString();
+  if (a < 1_000_000) return `${(n / 1000).toFixed(a < 100_000 ? 1 : 0)}k`;
+  return `${(n / 1_000_000).toFixed(a < 10_000_000 ? 2 : 1)}M`;
+}
+
 export const fmtInt = (n: number | null | undefined) => (n == null ? "–" : Math.round(n).toLocaleString());
 export const fmtMoney = (n: number) =>
   n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(2)}M` : n >= 10_000 ? `$${Math.round(n / 1000)}k` : `$${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;

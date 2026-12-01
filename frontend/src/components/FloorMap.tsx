@@ -38,8 +38,12 @@ export function FloorMap({ floor, maxStock }: { floor: Floor; maxStock: number }
           </g>
         ))}
         {floor.robots.map((r, i) => {
-          const same = floor.robots.slice(0, i).filter((q) => q.x === r.x && q.y === r.y).length;
-          const cx = r.x * C + C / 2 + same * 5, cy = r.y * C + C / 2 + same * 3;
+          // robots sharing a cell (usually parked at the dock) fan out instead of stacking
+          const group = floor.robots.filter((q) => q.x === r.x && q.y === r.y);
+          const k = group.indexOf(r);
+          const fan = group.length === 1 ? [0, 0] : [[-6, -5], [6, -5], [0, 6], [0, 0]][k % 4];
+          const cx = r.x * C + C / 2 + fan[0], cy = r.y * C + C / 2 + fan[1];
+          const num = Number(r.code.split("-R").pop()) || i + 1;
           const label = { idle: "Idle at dock", picking: "Picking", charging: "Charging", offline: "Offline" }[r.status] ?? r.status;
           return (
             <g key={r.id} onMouseMove={(e) => show(e, <><b>{r.code}</b>
@@ -47,7 +51,8 @@ export function FloorMap({ floor, maxStock }: { floor: Floor; maxStock: number }
               <div className="row"><span className="k">Order</span>{r.order ?? "—"}</div>
               <div className="row"><span className="k">Battery</span>{r.battery}%</div></>)}>
               <circle cx={cx} cy={cy} r={12} fill="transparent" />
-              <circle cx={cx} cy={cy} r={6.5} fill={ROBOT_COLORS[i % 3]} stroke="var(--surface-1)" strokeWidth={2} />
+              <circle cx={cx} cy={cy} r={6.5} fill={ROBOT_COLORS[i % 3]} stroke="var(--surface-1)" strokeWidth={1.5} />
+              <text x={cx} y={cy + 3} textAnchor="middle" fontSize={8} fontWeight={700} fill="#fff" pointerEvents="none">{num}</text>
             </g>
           );
         })}

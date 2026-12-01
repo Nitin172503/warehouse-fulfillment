@@ -129,7 +129,10 @@ export interface Dashboard {
     avg_cycle_s: number | null; p95_cycle_s: number | null; robots_busy: number; robots_total: number;
     queued_jobs: number; stock_value: number; low_stock: number; drafts: number;
     inventory_accuracy: number | null; counts_30d: number; counts_open: number; people_waiting: number;
+    median_cycle_s: number | null; orders_prev_24h: number; shipped_prev_24h: number;
   };
   orders_per_day: { day: string; received: number; shipped: number }[];
+  series: { range: "24h" | "7d" | "14d" | "30d"; points: { t: string; received: number; shipped: number }[] };
+  trends: { orders: number[]; shipped: number[] };
   attention: { level: "critical" | "serious" | "warning" | "info"; title: string; detail: string; link: string }[];
 }

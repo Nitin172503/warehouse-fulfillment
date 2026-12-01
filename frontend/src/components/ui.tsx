@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, Circle, Info, X, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Circle, Info, Minus, X, XCircle } from "lucide-react";
 import type { OrderStatus } from "../types";
 
 export type Level = "good" | "warning" | "serious" | "critical" | "info" | "neutral";
@@ -38,19 +38,56 @@ export function PageHead({ title, subtitle, actions }: { title: string; subtitle
   );
 }
 
-export function Kpi({ label, value, sub, icon, href }: { label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; href?: string }) {
+/** Tiny trend line for KPI cards (no axes; the card states the number). */
+export function Sparkline({ values, color = "var(--series-1)" }: { values: number[]; color?: string }) {
+  if (values.length < 2) return null;
+  const W = 96, H = 28, max = Math.max(1, ...values);
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * W},${H - 2 - (v / max) * (H - 4)}`).join(" ");
+  return (
+    <svg className="spark" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+      <polyline points={`0,${H} ${pts} ${W},${H}`} fill={color} opacity={0.12} stroke="none" />
+      <polyline points={pts} fill="none" stroke={color} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** "▲ 12% vs previous 24 h". `goodWhenUp` flips the colour for numbers where lower is better. */
+export function Delta({ now, prev, goodWhenUp = true, unit = "vs yesterday" }: { now: number; prev: number; goodWhenUp?: boolean; unit?: string }) {
+  if (!prev && !now) return null;
+  const pct = prev ? Math.round(((now - prev) / prev) * 100) : null;
+  const dir = now === prev ? 0 : now > prev ? 1 : -1;
+  const good = dir === 0 ? null : (dir > 0) === goodWhenUp;
+  const Icon = dir > 0 ? ArrowUpRight : dir < 0 ? ArrowDownRight : Minus;
+  return (
+    <span className={`delta${good === true ? " good" : good === false ? " bad" : ""}`} title={`${now.toLocaleString()} now, ${prev.toLocaleString()} before`}>
+      <Icon />{pct == null ? "new" : `${Math.abs(pct)}%`} <span className="muted">{unit}</span>
+    </span>
+  );
+}
+
+export function Kpi({ label, value, sub, icon, href, spark, delta, title }:
+  { label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; href?: string; spark?: number[]; delta?: ReactNode; title?: string }) {
   const inner = (
     <>
       <div className="label">{icon}{label}</div>
-      <div className="value num">{value}</div>
+      <div className="kpi-row"><div className="value num" title={title}>{value}</div>{spark && <Sparkline values={spark} />}</div>
+      {delta}
       {sub != null && <div className="sub">{sub}</div>}
     </>
   );
   return href ? <Link className="card kpi" to={href}>{inner}</Link> : <div className="card kpi">{inner}</div>;
 }
 
-export function Spinner({ label = "Loading…" }: { label?: string }) {
-  return <div className="center"><div><div className="spinner" style={{ margin: "0 auto 10px" }} />{label}</div></div>;
+/** With a label: a centred spinner (app start-up). Without: a skeleton of a typical page, so
+ * the layout doesn't jump when data arrives. */
+export function Spinner({ label }: { label?: string }) {
+  if (label) return <div className="center"><div><div className="spinner" style={{ margin: "0 auto 10px" }} />{label}</div></div>;
+  return (
+    <div className="skeleton" aria-busy="true" aria-label="Loading">
+      <div className="kpis">{[0, 1, 2, 3].map((i) => <div key={i} className="card sk-card"><i className="sk w40" /><i className="sk big w60" /><i className="sk w80" /></div>)}</div>
+      <div className="card sk-card tall">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={`sk w${[90, 70, 85, 60, 80, 75][i]}`} />)}</div>
+    </div>
+  );
 }
 
 export function ErrorBox({ error }: { error: unknown }) {
