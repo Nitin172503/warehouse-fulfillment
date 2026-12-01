@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, LogOut, MoreHorizontal, Pencil, Plus, UserCheck, X } from "lucide-react";
 import { api, patch, post } from "../api";
@@ -24,7 +25,8 @@ export function UsersPage() {
   const toast = useToast();
   const qc = useQueryClient();
   const { roleName } = useRoleLabels();
-  const [adding, setAdding] = useState(false);
+  const [params] = useSearchParams();
+  const [adding, setAdding] = useState(() => params.get("add") === "1");
   const [renaming, setRenaming] = useState<User | null>(null);
   const [link, setLink] = useState<{ user: User; link: OneTimeLink } | null>(null);
   const [filter, setFilter] = useState<"all" | "active" | "invited" | "deactivated">("all");

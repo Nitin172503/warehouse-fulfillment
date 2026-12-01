@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Boxes, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Monitor, Moon, Package, Settings, ShoppingCart, Sun, UserCog, Users, Warehouse } from "lucide-react";
+import { Activity, Boxes, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Monitor, Moon, Package, Search, Settings, ShoppingCart, Sun, UserCog, Users, Warehouse } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useLiveUpdates } from "../realtime";
 import { useRoleLabels } from "../roles";
+import { CommandPalette } from "./CommandPalette";
+import { NotificationBell } from "./Notifications";
 import { useTheme, type ThemeChoice } from "../theme";
 import type { Dashboard } from "../types";
 
@@ -32,6 +34,15 @@ function DemoBadge() {
 export function Layout() {
   const { user, logout, can } = useAuth();
   const live = useLiveUpdates(!!user);
+  const [palette, setPalette] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = /input|textarea|select/i.test((e.target as HTMLElement)?.tagName ?? "");
+      if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) { e.preventDefault(); setPalette(true); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const { roleName } = useRoleLabels();
   const [open, setOpen] = useState(false);
   const loc = useLocation();
@@ -47,6 +58,10 @@ export function Layout() {
     <div className="app">
       <aside className={`side${open ? " open" : ""}`} aria-label="Main navigation">
         <div className="brand"><div className="logo"><Warehouse size={18} /></div><div>Warehouse Control<small>Inventory & fulfillment {cfg?.demo && <DemoBadge />}</small></div></div>
+        <div className="side-tools">
+          <button className="search-btn" onClick={() => setPalette(true)} aria-label="Search (Command K)"><Search /><span>Search</span><kbd>⌘K</kbd></button>
+          <NotificationBell />
+        </div>
         <nav className="nav">
           {link("/", <LayoutDashboard />, "Dashboard")}
           <div className="nav-group">Operations</div>
@@ -81,10 +96,14 @@ export function Layout() {
         <div className="topbar">
           <button className="btn ghost icon" onClick={() => setOpen(true)} aria-label="Open menu"><Menu /></button>
           <b>Warehouse Control</b>
-          <span className={`live${live ? " on" : ""}`} style={{ marginLeft: "auto" }}><i />{live ? "Live" : ""}</span>
+          <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 4 }}>
+            <button className="btn ghost icon" onClick={() => setPalette(true)} aria-label="Search"><Search /></button>
+            <NotificationBell />
+          </span>
         </div>
         <main className="main">
           <Outlet />
+          <CommandPalette open={palette} onClose={() => setPalette(false)} />
         </main>
       </div>
     </div>

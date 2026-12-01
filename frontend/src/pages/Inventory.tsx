@@ -17,7 +17,7 @@ export function InventoryPage() {
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") as Tab) || "stock";
   const { can } = useAuth();
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState(() => params.get("import") === "1");
   const [exportOpen, setExportOpen] = useState(false);
   const { data: inv } = useQuery({ queryKey: ["inventory"], queryFn: () => api<{ warehouses: { id: number; code: string; online: boolean }[]; items: InventoryRow[] }>("/api/inventory") });
   const set = (changes: Record<string, string | null>) => {

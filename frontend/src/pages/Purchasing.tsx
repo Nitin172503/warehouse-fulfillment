@@ -19,7 +19,7 @@ export function PurchasingPage() {
   const status = params.get("status") ?? "";
   const [openId, setOpenId] = useState<number | null>(null);
   const prefill = Number(params.get("new")) || undefined;  // ?new=<product id> from the inventory pages
-  const [creating, setCreating] = useState(!!prefill);
+  const [creating, setCreating] = useState(params.has("new"));
   const { data, error } = useQuery({ queryKey: ["purchase-orders", status], queryFn: () => api<PurchaseOrder[]>(`/api/purchase-orders${status ? `?status=${status}` : ""}`) });
   const open = data?.find((p) => p.id === openId);
 
