@@ -97,3 +97,19 @@ jobs:
       - name: Container logs
         if: always()
         run: docker logs wms 2>&1 | tail -80
+
+  deploy:
+    # Ship to Render only after every check above passed on main. Render's Deploy Hook URL is a
+    # secret (Render → warehouse-wms → Settings → Deploy Hook); save it in GitHub → Settings →
+    # Secrets and variables → Actions as RENDER_DEPLOY_HOOK. Without it this job is skipped.
+    runs-on: ubuntu-latest
+    needs: [backend, frontend, docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Trigger the Render deploy
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "RENDER_DEPLOY_HOOK isn't set; skipping (deploy from the Render dashboard)"; exit 0; fi
+          curl -fsS -X POST "$HOOK" > /dev/null && echo "Render deploy started"
+
