@@ -54,13 +54,15 @@ export function Sparkline({ values, color = "var(--series-1)" }: { values: numbe
 /** "▲ 12% vs previous 24 h". `goodWhenUp` flips the colour for numbers where lower is better. */
 export function Delta({ now, prev, goodWhenUp = true, unit = "vs yesterday" }: { now: number; prev: number; goodWhenUp?: boolean; unit?: string }) {
   if (!prev && !now) return null;
-  const pct = prev ? Math.round(((now - prev) / prev) * 100) : null;
+  // small bases make percentages absurd (3 → 190 is "+6233%"): show the plain difference instead
+  const diff = now - prev;
+  const pct = prev >= 20 ? Math.round((diff / prev) * 100) : null;
   const dir = now === prev ? 0 : now > prev ? 1 : -1;
   const good = dir === 0 ? null : (dir > 0) === goodWhenUp;
   const Icon = dir > 0 ? ArrowUpRight : dir < 0 ? ArrowDownRight : Minus;
   return (
     <span className={`delta${good === true ? " good" : good === false ? " bad" : ""}`} title={`${now.toLocaleString()} now, ${prev.toLocaleString()} before`}>
-      <Icon />{pct == null ? "new" : `${Math.abs(pct)}%`} <span className="muted">{unit}</span>
+      <Icon />{pct != null ? `${Math.abs(pct)}%` : prev === 0 ? "new" : `${diff > 0 ? "+" : "−"}${Math.abs(diff).toLocaleString()}`} <span className="muted">{unit}</span>
     </span>
   );
 }
