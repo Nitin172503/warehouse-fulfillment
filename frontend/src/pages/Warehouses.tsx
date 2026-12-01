@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Power, PowerOff } from "lucide-react";
+import { Expand, Plus, Power, PowerOff } from "lucide-react";
 import { api, post } from "../api";
 import { useAuth } from "../auth";
 import { FloorLegend, FloorMap } from "../components/FloorMap";
@@ -37,17 +38,19 @@ function SiteCard({ w }: { w: Warehouse }) {
       w.online ? `${r.moved_jobs ?? 0} queued pick jobs were moved to other sites.` : "It takes new orders again."); },
     onError: (e: Error) => toast("critical", "Couldn't change the site", e.message),
   });
+  const nav = useNavigate();
   const maxStock = floor ? Math.max(1, ...floor.bins.map((b) => b.on_hand)) : 1;
   const busy = w.robots.filter((r) => r.status === "picking").length;
   return (
     <div className={`card floor${w.online ? "" : " offline"}`}>
       <div className="card-head"><h2>{w.code}</h2><span className="hint">{w.name}</span>
         {w.online ? <Pill level="good">Online</Pill> : <Pill level="critical">Offline</Pill>}
-        {can("manager") && <div className="right"><button className={`btn sm${w.online ? " danger" : ""}`} disabled={toggle.isPending}
+        <div className="right"><Link className="btn sm" to={`/warehouses/${w.id}`} aria-label={`Open the ${w.code} map`} title="Open the big map"><Expand /></Link>
+        {can("manager") && <button className={`btn sm${w.online ? " danger" : ""}`} disabled={toggle.isPending}
           onClick={() => (!w.online || confirm(`Take ${w.code} offline? Queued work moves to the other sites.`)) && toggle.mutate()}>
-          {w.online ? <><PowerOff />Take offline</> : <><Power />Bring online</>}</button></div>}
+          {w.online ? <><PowerOff />Take offline</> : <><Power />Bring online</>}</button>}</div>
       </div>
-      {floor ? <FloorMap floor={floor} maxStock={maxStock} /> : <div className="spinner" />}
+      {floor ? <FloorMap floor={floor} maxStock={maxStock} onBin={(b) => nav(`/warehouses/${w.id}?bin=${b.id}`)} /> : <div className="spinner" />}
       <div className="mini-stats">
         <div><b className="num">{busy}/{w.robots.length}</b><span>robots picking</span></div>
         <div><b className="num">{w.queued_jobs}</b><span>jobs queued</span></div>

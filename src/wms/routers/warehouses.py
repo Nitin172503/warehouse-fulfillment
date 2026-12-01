@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..db import get_db
-from ..models import Location, PickJob, Product, Robot, Role, Stock, User, Warehouse
-from ..schemas import WarehouseCreateIn
+from ..db import get_db, utcnow
+from ..models import Location, PickJob, Product, Robot, Role, Stock, StockMovement, User, Warehouse
+from ..schemas import WarehouseCreateIn, iso
 from ..security import current_user, require
 from ..services import fulfillment, seed
 
@@ -54,6 +56,11 @@ def floor(warehouse_id: int, _: User = Depends(current_user), db: Session = Depe
                                    .join(Location, Stock.location_id == Location.id).where(Location.warehouse_id == w.id)):
         if s.on_hand or s.reserved or s.location_id not in stock:
             stock[s.location_id] = {"sku": sku, "name": name, "on_hand": s.on_hand, "reserved": s.reserved}
+    week_ago = utcnow() - timedelta(days=7)
+    picks = dict(db.execute(select(StockMovement.location_id, func.sum(-StockMovement.delta))
+                            .where(StockMovement.warehouse_id == w.id, StockMovement.kind == "pick",
+                                   StockMovement.created_at >= week_ago)
+                            .group_by(StockMovement.location_id)).all())
     robots = []
     for r in db.scalars(select(Robot).where(Robot.warehouse_id == w.id).order_by(Robot.code)):
         job = db.scalar(select(PickJob).where(PickJob.robot_id == r.id, PickJob.status == "in_progress"))
@@ -67,7 +74,9 @@ def floor(warehouse_id: int, _: User = Depends(current_user), db: Session = Depe
     return {
         "id": w.id, "code": w.code, "online": w.is_online, "width": 3 * w.aisles + 1, "height": w.aisle_length + 2,
         "dock": [0, 0],
-        "bins": [{"id": l.id, "code": l.code, "x": l.x, "y": l.y, **stock.get(l.id, {"sku": None, "on_hand": 0, "reserved": 0})}
+        "bins": [{"id": l.id, "code": l.code, "x": l.x, "y": l.y, "capacity": l.capacity,
+                  "picks_7d": int(picks.get(l.id) or 0), "last_counted_at": iso(l.last_counted_at),
+                  **stock.get(l.id, {"sku": None, "on_hand": 0, "reserved": 0})}
                  for l in db.scalars(select(Location).where(Location.warehouse_id == w.id))],
         "robots": robots,
     }
