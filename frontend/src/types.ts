@@ -117,7 +117,8 @@ export interface Warehouse {
 
 export interface Floor {
   id: number; code: string; online: boolean; width: number; height: number; dock: [number, number];
-  bins: { id: number; code: string; x: number; y: number; sku: string | null; name?: string; on_hand: number; reserved: number }[];
+  bins: { id: number; code: string; x: number; y: number; sku: string | null; name?: string; on_hand: number; reserved: number;
+    capacity: number | null; picks_7d: number; last_counted_at: string | null }[];
   robots: { id: number; code: string; status: string; x: number; y: number; battery: number; order: string | null; route: number[][]; stops: number[][] }[];
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Boxes, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Monitor, Moon, Package, Search, Settings, ShoppingCart, Sun, UserCog, Users, Warehouse } from "lucide-react";
+import { Activity, Boxes, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Monitor, Moon, Package, ScanLine, Search, Settings, ShoppingCart, Sun, UserCog, Users, Warehouse } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useLiveUpdates } from "../realtime";
@@ -68,6 +68,7 @@ export function Layout() {
           {link("/orders", <ShoppingCart />, "Orders", dash?.kpis.backordered)}
           {link("/inventory", <Boxes />, "Inventory", dash?.kpis.low_stock)}
           {link("/counts", <ClipboardCheck />, "Stock counts", dash?.kpis.counts_open)}
+          {can("operator") && link("/scan", <ScanLine />, "Scanner")}
           {link("/warehouses", <Factory />, "Warehouses & robots")}
           <div className="nav-group">Planning</div>
           {link("/purchasing", <ClipboardList />, "Purchase orders", dash?.kpis.drafts)}
@@ -104,6 +105,13 @@ export function Layout() {
         <main className="main">
           <Outlet />
           <CommandPalette open={palette} onClose={() => setPalette(false)} />
+          <nav className="bottom-nav" aria-label="Quick navigation">
+            <NavLink to="/" end><LayoutDashboard /><span>Home</span></NavLink>
+            {can("operator") && <NavLink to="/scan"><ScanLine /><span>Scan</span></NavLink>}
+            <NavLink to="/counts"><ClipboardCheck /><span>Counts</span>{!!dash?.kpis.counts_open && <i className="num">{dash.kpis.counts_open}</i>}</NavLink>
+            <NavLink to="/orders"><ShoppingCart /><span>Orders</span></NavLink>
+            <button onClick={() => setOpen(true)}><Menu /><span>More</span></button>
+          </nav>
         </main>
       </div>
     </div>

@@ -39,3 +39,17 @@ def test_notifications_show_exceptions(manager, db_session):
     db_session.commit()
     items = manager.get("/api/notifications").json()["items"]
     assert items and items[0]["level"] == "critical" and items[0]["link"] == "/warehouses"
+
+
+def test_floor_heat_data_and_bin_pick_list(operator, db_session):
+    from .test_operations import run_robots
+
+    o = place(db_session, [(1, 2)])
+    alloc = o.allocations[0]
+    picks = operator.get(f"/api/allocations?location_id={alloc.location_id}").json()
+    assert picks and picks[0]["order"] == o.number and picks[0]["qty"] == 2
+    run_robots(db_session)
+    north = db_session.scalar(select(Warehouse).where(Warehouse.code == "NORTH"))
+    floor = operator.get(f"/api/warehouses/{north.id}/floor").json()
+    b = next(b for b in floor["bins"] if b["id"] == alloc.location_id)
+    assert b["picks_7d"] == 2 and "last_counted_at" in b and "capacity" in b

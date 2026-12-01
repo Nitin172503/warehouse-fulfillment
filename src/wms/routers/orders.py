@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
-from ..models import Allocation, AuditEntry, Order, OrderLine, PickJob, Product, Role, User, Warehouse
+from ..models import Allocation, AuditEntry, Location, Order, OrderLine, PickJob, Product, Role, User, Warehouse
 from ..schemas import OrderCreateIn, PickIn, audit_out, iso, order_summary
 from ..security import current_user, require
 from ..services import fulfillment, picking
@@ -102,6 +102,20 @@ def ship_order(order_id: int, user: User = Depends(require(Role.operator)), db: 
     fulfillment.ship_order(db, order, user=user)
     db.commit()
     return {"ok": True, "status": order.status}
+
+
+@router.get("/allocations")
+def list_allocations(location_id: int | None = None, status: str = "reserved", _: User = Depends(current_user),
+                     db: Session = Depends(get_db)):
+    """Picks waiting at a bin (for hand-held picking / scanner mode)."""
+    q = (select(Allocation, Order.number, Order.customer, Product.sku, Product.name, Location.code)
+         .join(Order, Allocation.order_id == Order.id).join(Product, Allocation.product_id == Product.id)
+         .join(Location, Allocation.location_id == Location.id).where(Allocation.status == status))
+    if location_id:
+        q = q.where(Allocation.location_id == location_id)
+    return [{"id": a.id, "order_id": a.order_id, "order": num, "customer": cust, "sku": sku, "name": name,
+             "location": loc, "qty": a.qty, "picked_qty": a.picked_qty, "status": a.status}
+            for a, num, cust, sku, name, loc in db.execute(q.order_by(Allocation.id).limit(100))]
 
 
 @router.post("/allocations/{allocation_id}/pick")

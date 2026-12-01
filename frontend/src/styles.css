@@ -425,3 +425,41 @@ kbd { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px sol
 .checklist li.done b { color: var(--text-muted); font-weight: 500; text-decoration: line-through; }
 /* the sidebar scrolls (overflow), which would clip the panel: anchor it to the viewport instead */
 .side .note-panel { position: fixed; top: 64px; left: 244px; }
+
+/* --- big site map ---------------------------------------------------------------------------- */
+.map-stage { overflow: auto; padding: 12px; }
+svg.map.large { width: 100%; height: auto; display: block; }
+.zoom { display: inline-flex; align-items: center; gap: 6px; } .zoom .num { min-width: 42px; text-align: center; font-size: 12px; color: var(--text-secondary); }
+.mini-stats > div { min-width: 0; }
+.bin-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin: 0 4px 0 8px; vertical-align: -1px; }
+
+/* --- scanner & phone navigation -------------------------------------------------------------- */
+.scan-page { max-width: 720px; }
+.scan-page .seg { margin-bottom: 12px; } .scan-page .seg button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; }
+.scan-input { display: flex; align-items: center; gap: 8px; border: 2px solid var(--accent); border-radius: 12px; padding: 6px 6px 6px 12px; background: var(--surface-1); margin-bottom: 12px; }
+.scan-input svg { width: 22px; height: 22px; color: var(--accent); flex: none; }
+.scan-input input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 18px; min-width: 0; letter-spacing: .02em; }
+.scan-list { display: grid; gap: 8px; }
+.scan-row { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; min-height: 56px; }
+.scan-row:hover:not(.static), .scan-row:focus-visible { border-color: var(--accent); }
+.scan-row.static { cursor: default; flex-wrap: wrap; }
+.scan-row > span:first-child { display: grid; min-width: 0; } .scan-row .muted { font-size: 12px; }
+.big-action { font-weight: 650; color: var(--accent); }
+.pick-controls { display: flex; gap: 8px; align-items: center; }
+.btn.big { padding: 10px 16px; font-size: 15px; }
+.bottom-nav { display: none; }
+@media (max-width: 860px) {
+  .bottom-nav { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: fixed; z-index: 20; left: 0; right: 0; bottom: 0;
+    background: var(--surface-1); border-top: 1px solid var(--border); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+  .bottom-nav a, .bottom-nav button { all: unset; position: relative; display: grid; justify-items: center; gap: 2px; padding: 6px 0; font-size: 11px; color: var(--text-muted); cursor: pointer; text-decoration: none; }
+  .bottom-nav a.active { color: var(--accent); }
+  .bottom-nav svg { width: 20px; height: 20px; }
+  .bottom-nav i { position: absolute; top: 2px; left: 55%; font-style: normal; font-size: 10px; font-weight: 700; background: var(--warning-soft); color: var(--text-primary); border-radius: 999px; padding: 0 5px; }
+  .main { padding-bottom: 84px; }
+  .scan-input input { font-size: 17px; }
+  .pick-controls { width: 100%; justify-content: flex-end; }
+}
+.map-stage.fit svg.map.large { max-height: calc(100vh - 300px); width: 100%; }
+.mini-stats.four { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 860px) { .mini-stats.four { grid-template-columns: repeat(2, 1fr); } }
