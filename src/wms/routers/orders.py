@@ -104,6 +104,16 @@ def ship_order(order_id: int, user: User = Depends(require(Role.operator)), db: 
     return {"ok": True, "status": order.status}
 
 
+@router.post("/orders/ship-ready")
+def ship_ready(user: User = Depends(require(Role.operator)), db: Session = Depends(get_db)):
+    """Ship every order that's fully picked and waiting at the dock (oldest first)."""
+    orders = list(db.scalars(select(Order).where(Order.status == "picked").order_by(Order.picked_at, Order.id).limit(500)))
+    for o in orders:
+        fulfillment.ship_order(db, o, user=user)
+    db.commit()
+    return {"shipped": len(orders), "numbers": [o.number for o in orders]}
+
+
 @router.get("/allocations")
 def list_allocations(location_id: int | None = None, status: str = "reserved", _: User = Depends(current_user),
                      db: Session = Depends(get_db)):

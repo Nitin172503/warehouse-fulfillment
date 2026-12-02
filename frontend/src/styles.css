@@ -472,3 +472,26 @@ svg.map.large { width: 100%; height: auto; display: block; }
 .side-foot { grid-template-columns: minmax(0, 1fr); }
 .userbox { gap: 8px; padding: 8px; min-width: 0; }
 .userbox .btn.icon { padding: 5px; }
+
+/* --- Your work, upgraded ---------------------------------------------------------------------- */
+.work-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+.wcard { display: flex; flex-direction: column; border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 10px; background: var(--surface-1); overflow: hidden; }
+.wcard.warning { border-top-color: var(--warning); } .wcard.critical { border-top-color: var(--critical); }
+.wcard-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px 6px; color: var(--text-primary); text-decoration: none; }
+.wcard-head:hover { text-decoration: none; background: var(--surface-2); }
+.wcard-head .n { font-size: 24px; font-weight: 650; min-width: 34px; }
+.wcard-head .t { display: grid; flex: 1; min-width: 0; } .wcard-head .t span { font-size: 12px; color: var(--text-muted); }
+.wcard-head .go { width: 16px; height: 16px; color: var(--text-muted); }
+.wcard-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 0 12px 6px; font-size: 11px; color: var(--text-muted); }
+.wcard-meta .age { display: inline-flex; align-items: center; gap: 4px; } .wcard-meta .age.hot { color: var(--text-primary); font-weight: 600; }
+.wcard-meta .prog { display: inline-flex; align-items: center; gap: 6px; } .wcard-meta .progress { width: 70px; height: 5px; margin: 0; }
+.wcard-list { list-style: none; margin: 0; padding: 2px 6px 6px; border-top: 1px solid var(--border); flex: 1; }
+.wcard-list a { display: flex; justify-content: space-between; gap: 10px; padding: 5px 6px; border-radius: 6px; font-size: 12px; color: var(--text-primary); text-decoration: none; }
+.wcard-list a:hover { background: var(--surface-2); text-decoration: none; }
+.wcard-list a span { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; text-align: right; }
+.wcard-list b { font-weight: 550; white-space: nowrap; }
+.wcard-list .more a { color: var(--accent); justify-content: flex-start; }
+.wcard-foot { padding: 8px 12px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; background: var(--surface-2); }
+.all-clear { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px dashed var(--border); border-radius: 10px; }
+.all-clear svg { width: 28px; height: 28px; color: var(--good); flex: none; }
+.all-clear div { display: grid; } .all-clear span { font-size: 12px; color: var(--text-muted); }

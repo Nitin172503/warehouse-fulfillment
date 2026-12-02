@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, Bot, Boxes, CheckCircle2, Circle, ClipboardList, Clock, PackageCheck, ShoppingCart, Truck, X } from "lucide-react";
-import { api } from "../api";
+import { api, post } from "../api";
+import { useToast } from "../components/Toasts";
 import { LineChart } from "../components/LineChart";
 import { Delta, ErrorBox, Kpi, PageHead, Pill, Segmented, Spinner, type Level } from "../components/ui";
 import { actorLabel, fmtCompact, fmtDay, fmtDuration, fmtInt, fmtMoney, timeAgo } from "../format";
@@ -113,26 +114,19 @@ function YourWork() {
   if (!data) return null;
   const setup = data.setup;
   const showSetup = setup && !hidden && setup.done < setup.total;
-  if (!data.tasks.length && !showSetup) return null;
+  if (!data.tasks.length && !showSetup && data.role === "viewer") return null;
   const hide = () => { setHidden(true); try { localStorage.setItem(hideKey, "1"); } catch { /* session only */ } };
-  const lvl: Record<string, Level> = { critical: "critical", warning: "warning", info: "info" };
   return (
-    <div className={`cols your-work${showSetup && data.tasks.length ? "" : " single"}`}>
-      {data.tasks.length > 0 && (
-        <div className="card">
-          <div className="card-head"><h2>Your work</h2><span className="hint">as {roleName(data.role)}</span></div>
-          <div className="task-grid">
-            {data.tasks.map((t) => (
-              <Link key={t.kind} to={t.link} className={`task ${t.level}`}>
-                <span className="n num">{fmtCompact(t.count)}</span>
-                <span className="t"><b>{t.title}</b><span>{t.detail}</span></span>
-                <ArrowRight className="go" />
-                <span className="sr-only">{lvl[t.level]}</span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
+    <div className={`cols your-work${showSetup ? "" : " single"}`}>
+      <div className="card">
+        <div className="card-head"><h2>Your work</h2><span className="hint">as {roleName(data.role)}</span>
+          {data.tasks.length > 0 && <span className="hint">· {data.tasks.reduce((n, t) => n + t.count, 0)} items</span>}</div>
+        {data.tasks.length ? (
+          <div className="work-grid">{data.tasks.map((t) => <WorkCard key={t.kind} t={t} />)}</div>
+        ) : (
+          <div className="all-clear"><CheckCircle2 /><div><b>All caught up</b><span>Nothing is waiting for you right now. New work shows up here as it arrives.</span></div></div>
+        )}
+      </div>
       {showSetup && setup && (
         <div className="card setup">
           <div className="card-head"><h2>Set up your warehouse</h2><span className="hint">{setup.done} of {setup.total} done</span>
@@ -147,6 +141,55 @@ function YourWork() {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const waited = (iso: string | null) => {
+  if (!iso) return null;
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`;
+};
+
+/** One kind of work: count, how long the oldest has waited, progress, the next items, and a quick action. */
+function WorkCard({ t }: { t: Home["tasks"][number] }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const act = useMutation({
+    mutationFn: () => post<{ shipped?: number }>(t.action!.post!),
+    onSuccess: (r) => { for (const k of ["home", "orders", "dashboard"]) qc.invalidateQueries({ queryKey: [k] });
+      toast("good", r.shipped != null ? `${r.shipped} order${r.shipped === 1 ? "" : "s"} shipped` : "Done"); },
+    onError: (e: Error) => toast("critical", "Couldn't do that", e.message),
+  });
+  const age = waited(t.oldest_at);
+  const more = t.count - t.preview.length;
+  return (
+    <div className={`wcard ${t.level}`}>
+      <Link to={t.link} className="wcard-head">
+        <span className="n num">{fmtCompact(t.count)}</span>
+        <span className="t"><b>{t.title}</b><span>{t.detail}</span></span>
+        <ArrowRight className="go" />
+      </Link>
+      {(age || t.progress) && (
+        <div className="wcard-meta">
+          {age && <span className={`age${t.level !== "info" ? " hot" : ""}`}><Clock size={12} />oldest waiting {age}</span>}
+          {t.progress && <span className="prog"><span className="progress"><i style={{ width: `${(t.progress.done / Math.max(1, t.progress.total)) * 100}%` }} /></span>
+            {t.progress.done}/{t.progress.total} {t.progress.label}</span>}
+        </div>
+      )}
+      {t.preview.length > 0 && (
+        <ul className="wcard-list">
+          {t.preview.map((p, i) => <li key={i}><Link to={p.link}><b>{p.label}</b><span>{p.sub}</span></Link></li>)}
+          {more > 0 && <li className="more"><Link to={t.link}>+ {more} more</Link></li>}
+        </ul>
+      )}
+      {t.action && (
+        <div className="wcard-foot">
+          {t.action.post
+            ? <button className="btn sm primary" disabled={act.isPending} onClick={() => (!t.action!.confirm || confirm(t.action!.confirm)) && act.mutate()}>{act.isPending ? "Working…" : t.action.label}</button>
+            : <Link className="btn sm" to={t.action.link!}>{t.action.label}</Link>}
         </div>
       )}
     </div>

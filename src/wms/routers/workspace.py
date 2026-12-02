@@ -27,35 +27,77 @@ def _count(db: Session, model, *where) -> int:
 
 @router.get("/home")
 def home(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """The tasks waiting for this person, by role, most urgent first."""
-    today = utcnow().date()
+    """The tasks waiting for this person, by role, most urgent first. Each task carries a short
+    preview of the next items, how long the oldest has waited, progress where it makes sense,
+    and an optional one-tap action."""
+    now = utcnow()
+    today = now.date()
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     r = _rank(user)
     tasks: list[dict] = []
 
-    def add(n: int, title: str, detail: str, link: str, kind: str, level: str = "info") -> None:
+    def add(kind: str, n: int, title: str, detail: str, link: str, level: str = "info", *, preview=(), oldest=None,
+            progress=None, action=None) -> None:
         if n:
-            tasks.append({"count": n, "title": title, "detail": detail, "link": link, "kind": kind, "level": level})
+            tasks.append({"kind": kind, "count": n, "title": title, "detail": detail, "link": link, "level": level,
+                          "preview": list(preview)[:3], "oldest_at": iso(oldest), "progress": progress, "action": action})
 
     if r >= ROLE_RANK[Role.operator]:
-        overdue = _count(db, StockCount, StockCount.status == "open", StockCount.due_date < today)
-        due = _count(db, StockCount, StockCount.status == "open")
-        add(due, "Bins to count", f"{overdue} overdue" if overdue else "Today's cycle counts", "/counts", "count",
-            "warning" if overdue else "info")
-        add(_count(db, Order, Order.status == "picked"), "Orders ready to ship", "Picked and waiting at the dock", "/orders?status=picked", "ship")
-        add(_count(db, PurchaseOrder, PurchaseOrder.status == "ordered"), "Deliveries to receive",
-            "Purchase orders sent to suppliers", "/purchasing?status=ordered", "receive")
-        add(_count(db, Order, Order.status == "backordered"), "Backordered orders", "Waiting for stock", "/orders?status=backordered",
-            "backorder", "warning")
+        open_counts = list(db.execute(
+            select(StockCount, Location.code, Warehouse.code, Product.sku, Product.name)
+            .join(Location, StockCount.location_id == Location.id).join(Warehouse, StockCount.warehouse_id == Warehouse.id)
+            .join(Product, StockCount.product_id == Product.id)
+            .where(StockCount.status == "open").order_by(StockCount.due_date, StockCount.id)))
+        overdue = sum(1 for c, *_ in open_counts if c.due_date and c.due_date < today)
+        done_today = _count(db, StockCount, StockCount.counted_at >= midnight)
+        add("count", len(open_counts), "Bins to count", f"{overdue} overdue" if overdue else "Today's cycle counts", "/counts",
+            "warning" if overdue else "info",
+            preview=[{"label": f"{wc} · {lc}", "sub": f"{name} ({sku})", "link": "/counts"} for c, lc, wc, sku, name in open_counts],
+            oldest=min((c.created_at for c, *_ in open_counts), default=None),
+            progress={"done": done_today, "total": done_today + len(open_counts), "label": "counted today"},
+            action={"label": "Start counting", "link": "/scan"})
+        ready = list(db.scalars(select(Order).where(Order.status == "picked").order_by(Order.picked_at, Order.id)))
+        add("ship", len(ready), "Orders ready to ship", "Picked and waiting at the dock", "/orders?status=picked",
+            "warning" if any(o.picked_at and (now - o.picked_at).total_seconds() > 4 * 3600 for o in ready) else "info",
+            preview=[{"label": o.number, "sub": o.customer, "link": f"/orders?id={o.id}"} for o in ready],
+            oldest=min((o.picked_at for o in ready if o.picked_at), default=None),
+            action={"label": f"Ship all {len(ready)}", "post": "/api/orders/ship-ready", "confirm": f"Mark all {len(ready)} picked orders as shipped?"})
+        incoming = list(db.scalars(select(PurchaseOrder).where(PurchaseOrder.status == "ordered").order_by(PurchaseOrder.ordered_at)))
+        codes = dict(db.execute(select(Warehouse.id, Warehouse.code)).all())
+        add("receive", len(incoming), "Deliveries to receive", "Purchase orders sent to suppliers", "/purchasing?status=ordered",
+            preview=[{"label": po.number, "sub": f"{codes.get(po.warehouse_id, '')} · {po.supplier}", "link": "/purchasing?status=ordered"} for po in incoming],
+            oldest=min((po.ordered_at for po in incoming if po.ordered_at), default=None),
+            action={"label": "Receive", "link": "/scan?mode=receive"})
+        back = list(db.scalars(select(Order).where(Order.status == "backordered").order_by(Order.created_at)))
+        add("backorder", len(back), "Backordered orders", "They ship automatically when stock arrives", "/orders?status=backordered",
+            "warning", preview=[{"label": o.number, "sub": o.customer, "link": f"/orders?id={o.id}"} for o in back],
+            oldest=min((o.created_at for o in back), default=None))
     if r >= ROLE_RANK[Role.manager]:
-        add(_count(db, StockCount, StockCount.status == "awaiting_approval"), "Counts to approve",
-            "Large differences found by your team", "/counts?tab=approvals", "approve_count", "warning")
-        add(_count(db, PurchaseOrder, PurchaseOrder.status == "draft"), "Purchase orders to approve",
-            "Drafted by the replenishment agent or your team", "/purchasing?status=draft", "approve_po")
-        add(_count(db, Warehouse, Warehouse.is_online.is_(False)), "Sites offline", "Orders ship from the other sites",
-            "/warehouses", "offline", "critical")
+        waiting = list(db.execute(select(StockCount, Location.code, Product.sku).join(Location, StockCount.location_id == Location.id)
+                                  .join(Product, StockCount.product_id == Product.id)
+                                  .where(StockCount.status == "awaiting_approval").order_by(StockCount.counted_at)))
+        add("approve_count", len(waiting), "Counts to approve", "Large differences found by your team", "/counts?tab=approvals",
+            "warning", preview=[{"label": f"{sku} · {lc}", "sub": f"{c.variance:+d} units", "link": "/counts?tab=approvals"}
+                                for c, lc, sku in waiting],
+            oldest=min((c.counted_at for c, *_ in waiting if c.counted_at), default=None),
+            action={"label": "Review", "link": "/counts?tab=approvals"})
+        drafts = list(db.scalars(select(PurchaseOrder).where(PurchaseOrder.status == "draft").order_by(PurchaseOrder.created_at)))
+        add("approve_po", len(drafts), "Purchase orders to approve", "Drafted by the replenishment agent or your team",
+            "/purchasing?status=draft", preview=[{"label": po.number, "sub": f"{po.source} · {sum(l.qty for l in po.lines):,} units",
+                                                   "link": "/purchasing?status=draft"} for po in drafts],
+            oldest=min((po.created_at for po in drafts), default=None), action={"label": "Review", "link": "/purchasing?status=draft"})
+        offline = list(db.scalars(select(Warehouse).where(Warehouse.is_online.is_(False))))
+        add("offline", len(offline), "Sites offline", "Orders ship from the other sites", "/warehouses", "critical",
+            preview=[{"label": w.code, "sub": w.name, "link": f"/warehouses/{w.id}"} for w in offline])
     if r >= ROLE_RANK[Role.admin]:
-        add(_count(db, User, User.approved.is_(False)), "Account requests", "People asking to join", "/users", "people")
-        add(_count(db, User, User.reset_requested_at.is_not(None)), "Password resets", "Send them a reset link", "/users", "reset")
+        pending = list(db.scalars(select(User).where(User.approved.is_(False)).order_by(User.created_at)))
+        add("people", len(pending), "Account requests", "People asking to join", "/users",
+            preview=[{"label": u.name, "sub": u.email, "link": "/users"} for u in pending],
+            oldest=min((u.created_at for u in pending), default=None), action={"label": "Review", "link": "/users"})
+        resets = list(db.scalars(select(User).where(User.reset_requested_at.is_not(None))))
+        add("reset", len(resets), "Password resets", "Send them a reset link", "/users",
+            preview=[{"label": u.name, "sub": u.email, "link": "/users"} for u in resets],
+            oldest=min((u.reset_requested_at for u in resets), default=None))
     order = {"critical": 0, "warning": 1, "info": 2}
     tasks.sort(key=lambda t: order[t["level"]])
     return {"role": user.role, "tasks": tasks, "setup": setup_checklist(db, user) if r >= ROLE_RANK[Role.admin] else None}
