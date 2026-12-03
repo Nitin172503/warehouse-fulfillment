@@ -189,6 +189,11 @@ front end, and builds the Docker image.
 3. Open the `onrender.com` URL and sign in with your admin email. Migrations and starter data load on the
    first start.
 
+**Going live.** Set `WMS_DEMO=0` in Render → Environment. On the next start the demo accounts are
+disabled (their sessions end), and generated customer orders, simulated cameras and shrinkage, and the
+autopilot stop. Your data stays, and robots keep running unless `WMS_SIMULATE_ROBOTS=0` (then people pick
+with the Scanner page). Setting `WMS_DEMO=1` again re-enables the demo accounts.
+
 The blueprint enables demo mode for a public showcase. For real use, set `WMS_DEMO=0`: the demo accounts
 and simulated orders go away and only your admin (and the people you add) can sign in. Free Render instances sleep after ~15 idle minutes;
 the background worker pauses while asleep.
