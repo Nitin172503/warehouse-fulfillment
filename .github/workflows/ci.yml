@@ -114,5 +114,11 @@ jobs:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
           if [ -z "$HOOK" ]; then echo "RENDER_DEPLOY_HOOK isn't set; skipping (deploy from the Render dashboard)"; exit 0; fi
+          # pasted secrets often carry a newline, spaces or quotes: keep only the URL itself
+          HOOK=$(printf %s "$HOOK" | tr -d '\r\n"'"'"' ' | sed -E 's/^.*(https:\/\/api\.render\.com\/deploy\/)/\1/')
+          case "$HOOK" in
+            https://api.render.com/deploy/srv-*) ;;
+            *) echo "::error::RENDER_DEPLOY_HOOK doesn't look like a Render deploy hook (expected https://api.render.com/deploy/srv-...). Copy it again from Render → warehouse-wms → Settings → Deploy Hook."; exit 1 ;;
+          esac
           curl -fsS -X POST "$HOOK" > /dev/null && echo "Render deploy started"
 
