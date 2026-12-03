@@ -50,6 +50,35 @@ def seed_if_empty(settings: Settings) -> None:
             log.info("seeded an empty database (demo=%s)", settings.demo)
 
 
+def retire_demo_accounts(settings: Settings) -> int:
+    """Outside demo mode the shared demo accounts (public password) must not work: deactivate them
+    and end their sessions. Turning demo mode back on re-enables them. Returns accounts changed."""
+    from sqlalchemy import select
+
+    from . import audit
+    from .models import User
+    from .services.seed import DEMO_USERS
+
+    emails = [e for e, _, _ in DEMO_USERS]
+    changed = 0
+    with database.SessionLocal() as s:
+        for u in s.scalars(select(User).where(User.email.in_(emails))):
+            if settings.demo and not u.is_active:
+                u.is_active = True
+                changed += 1
+            elif not settings.demo and u.is_active:
+                u.is_active = False
+                u.token_version = (u.token_version or 0) + 1  # signs out anyone using it right now
+                changed += 1
+        if changed:
+            audit.record(s, "user.demo_accounts", "system", None,
+                         f"Demo accounts {'re-enabled (demo mode on)' if settings.demo else 'disabled: demo mode is off'}",
+                         actor="system", level="info" if settings.demo else "warning")
+            s.commit()
+            log.info("demo accounts %s (%d)", "enabled" if settings.demo else "disabled", changed)
+    return changed
+
+
 def ensure_admin(settings: Settings) -> None:
     """Create the administrator named by WMS_ADMIN_EMAIL / WMS_ADMIN_PASSWORD if it doesn't exist."""
     if not settings.admin_email:
@@ -87,6 +116,7 @@ def create_app(settings: Settings | None = None, *, start_background: bool = Tru
             migrate()
             seed_if_empty(settings)
             ensure_admin(settings)
+            retire_demo_accounts(settings)
             if settings.run_worker:
                 from .worker import Worker
 

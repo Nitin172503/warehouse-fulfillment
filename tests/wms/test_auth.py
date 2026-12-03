@@ -89,3 +89,22 @@ def test_demo_admin_cannot_touch_real_accounts(admin, db_session):
     assert r.status_code == 403
     r = admin.post("/api/users", json={"email": "new@acme-corp.com", "name": "N", "role": "admin", "password": "y" * 12})
     assert r.status_code == 403
+
+
+def test_demo_accounts_disabled_when_demo_mode_is_off(client, db_session):
+    from sqlalchemy import select
+
+    from wms.config import Settings
+    from wms.main import retire_demo_accounts
+    from wms.models import User
+
+    signed_in = client.post("/api/auth/login", json={"email": "operator@example.com", "password": "warehouse-demo"})
+    assert signed_in.status_code == 200
+    assert retire_demo_accounts(Settings(demo=False)) == 4
+    db_session.expire_all()
+    assert not any(u.is_active for u in db_session.scalars(select(User).where(User.email.like("%@example.com"))))
+    assert client.get("/api/auth/me").status_code == 401  # existing session ended
+    r = client.post("/api/auth/login", json={"email": "admin@example.com", "password": "warehouse-demo"})
+    assert r.status_code == 403
+    assert retire_demo_accounts(Settings(demo=False)) == 0  # nothing left to do on the next start
+    assert retire_demo_accounts(Settings(demo=True)) == 4  # demo mode back on: usable again
