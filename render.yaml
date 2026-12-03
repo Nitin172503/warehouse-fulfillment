@@ -14,8 +14,10 @@ services:
         sync: false
       - key: WMS_SECRET_KEY
         generateValue: true
+      # Demo mode (generated orders, simulated cameras, autopilot, shared demo accounts) is off:
+      # this is a working system. Set "1" for a public showcase; the demo accounts come back.
       - key: WMS_DEMO
-        value: "1"
+        value: "0"
       - key: WMS_COOKIE_SECURE
         value: "1"
       # Your own administrator account, created on first start (the password is used once;
