@@ -302,3 +302,24 @@ def test_real_camera_reading_closes_the_open_task(db_session):
     db.commit()
     task = db.scalar(select(StockCount).where(StockCount.location_id == stock.location_id))
     assert task.status == "done" and task.variance == 0 and "aisle-cam-3" in task.note
+
+
+def test_camera_mismatch_tag_is_live(operator, db_session):
+    from wms.services import vision
+
+    db = db_session
+    stock = db.scalar(select(Stock).where(Stock.on_hand > 10))
+    db.add(StockCount(warehouse_id=stock.location.warehouse_id, location_id=stock.location_id, product_id=stock.product_id,
+                      source="cycle", status="open", priority_reason="A camera saw a different number; fast mover"))
+    db.commit()
+    card = lambda: next(c for c in operator.get("/api/counts?status=open").json()["items"]  # noqa: E731
+                        if c["location_id"] == stock.location_id)
+    assert card()["camera_disagrees"] is False  # the old reason alone doesn't count: no camera disagrees now
+    assert vision.observe(db, stock.location, stock.product, stock.on_hand - 2, 0.95, "cam") == "pending"
+    db.commit()
+    assert card()["camera_disagrees"] is True  # latest reading disagrees
+    db.add(StockCount(warehouse_id=stock.location.warehouse_id, location_id=stock.location_id, product_id=stock.product_id,
+                      source="cycle", status="done"))  # (keeps the open task from being closed by the match below)
+    assert vision.observe(db, stock.location, stock.product, stock.on_hand, 0.95, "cam") == "match"
+    db.commit()
+    assert counting.camera_disagrees(db) == set() or (stock.location_id, stock.product_id) not in counting.camera_disagrees(db)

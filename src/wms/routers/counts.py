@@ -41,7 +41,9 @@ def list_counts(status: str | None = Query(default=None, max_length=80), warehou
     if product_id:
         q = q.where(StockCount.product_id == product_id)
     order = (StockCount.due_date, StockCount.id) if status == "open" else (StockCount.id.desc(),)
-    items = [count_out(c, blind=True) for c in db.scalars(q.order_by(*order).limit(limit))]
+    rows = list(db.scalars(q.order_by(*order).limit(limit)))
+    doubt = counting.camera_disagrees(db, {(c.location_id, c.product_id) for c in rows if c.status == "open"})
+    items = [{**count_out(c, blind=True), "camera_disagrees": (c.location_id, c.product_id) in doubt} for c in rows]
     summary = dict(db.execute(select(StockCount.status, func.count()).group_by(StockCount.status)).all())
     today = utcnow().date()
     done_today = db.scalar(select(func.count()).select_from(StockCount).where(
