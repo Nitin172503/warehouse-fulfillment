@@ -12,6 +12,7 @@ from ..models import ROLE_RANK, AuditEntry, Location, Order, Product, PurchaseOr
 from ..roles import DEFAULT_LABELS, role_labels
 from ..schemas import audit_out, iso
 from ..security import current_user
+from ..services import counting
 from ..services.seed import DEMO_USERS
 
 router = APIRouter(prefix="/api", tags=["workspace"])
@@ -50,7 +51,8 @@ def home(user: User = Depends(current_user), db: Session = Depends(get_db)):
             .where(StockCount.status == "open").order_by(StockCount.due_date, StockCount.id)))
         overdue = sum(1 for c, *_ in open_counts if c.due_date and c.due_date < today)
         done_today = _count(db, StockCount, StockCount.counted_at >= midnight)
-        add("count", len(open_counts), "Bins to count", f"{overdue} overdue" if overdue else "Today's cycle counts", "/counts",
+        cameras_count = counting.get_settings(db)["auto_count"]
+        add("count", 0 if cameras_count else len(open_counts), "Bins to count", f"{overdue} overdue" if overdue else "Today's cycle counts", "/counts",
             "warning" if overdue else "info",
             preview=[{"label": f"{wc} · {lc}", "sub": f"{name} ({sku})", "link": "/counts"} for c, lc, wc, sku, name in open_counts],
             oldest=min((c.created_at for c, *_ in open_counts), default=None),

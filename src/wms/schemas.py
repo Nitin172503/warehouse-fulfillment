@@ -157,6 +157,7 @@ class InventorySettingsIn(BaseModel):
     approval_value: float | None = Field(default=None, ge=0)
     daily_counts_per_site: int | None = Field(default=None, ge=0, le=200)
     stale_count_days: int | None = Field(default=None, ge=1, le=365)
+    auto_count: bool | None = None
 
 
 class ImportRow(BaseModel):

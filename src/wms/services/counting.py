@@ -39,7 +39,10 @@ DEFAULT_SETTINGS = {
     "approval_value": 500.0,      # ...or worth more than this
     "daily_counts_per_site": 6,   # cycle counts scheduled per site per day
     "stale_count_days": 30,       # bins not counted for this long are flagged
+    "auto_count": False,          # shelf cameras work through the count list on their own
 }
+CAMERA_ACTOR = "camera:auto"
+AUTO_BATCH = 15                   # bins per camera sweep (the worker runs one sweep a minute)
 SETTINGS_KEY = "inventory_settings"
 
 
@@ -125,8 +128,10 @@ def apply_count(db: Session, stock: Stock, counted: int, *, kind: str, actor: st
 
 
 # --- approval rules --------------------------------------------------------------------------
-def needs_approval(db: Session, product: Product, delta: int, user: User | None) -> bool:
-    if user is None or ROLE_RANK[Role(user.role)] >= ROLE_RANK[Role.manager]:
+def needs_approval(db: Session, product: Product, delta: int, user: User | None, *, machine: bool = False) -> bool:
+    """Managers and admins apply their own counts. Operators, and machines such as cameras, need a
+    manager for large differences, so a faulty sensor can't quietly rewrite stock."""
+    if not machine and (user is None or ROLE_RANK[Role(user.role)] >= ROLE_RANK[Role.manager]):
         return False
     rules = get_settings(db)
     return abs(delta) > rules["approval_units"] or abs(delta) * product.unit_cost > rules["approval_value"]
@@ -148,7 +153,7 @@ def _finish(db: Session, count: StockCount, stock: Stock, counted: int, user: Us
     count.counted_by_id, count.counted_at = (user.id if user else None), utcnow()
     product, loc = count.product or db.get(Product, count.product_id), count.location or db.get(Location, count.location_id)
     who = actor or audit.actor_of(user)
-    if count.variance and needs_approval(db, product, count.variance, user):
+    if count.variance and needs_approval(db, product, count.variance, user, machine=(actor or "").startswith("camera:")):
         count.status = "awaiting_approval"
         audit.record(db, "count.needs_approval", "location", loc.code,
                      f"{who.split(':', 1)[-1]} counted {counted} × {product.sku} in {loc.code} (system {count.expected}); "
@@ -340,3 +345,44 @@ def alerts(db: Session) -> list[dict]:
         out.append({"level": "info", "kind": "full", "title": f"{len(full)} bin{'s' if len(full) != 1 else ''} 95% full or more",
                     "detail": ", ".join(l.code for l, _ in full[:6]) + ("…" if len(full) > 6 else ""), "link": "/inventory?tab=bins"})
     return out
+
+
+# --- automatic counting by shelf cameras --------------------------------------------------------
+def camera_reading(stock: Stock) -> int:
+    """What a shelf camera sees in this bin. Simulated here (the shelf matches the system); a real
+    deployment posts readings to /api/vision/observations instead, which closes tasks the same way."""
+    return stock.on_hand
+
+
+def auto_count(db: Session, limit: int = AUTO_BATCH) -> int:
+    """Let the shelf cameras count open tasks, overdue first. Matches finish the task; small
+    differences correct stock; large ones wait for a manager. Returns bins counted."""
+    if not get_settings(db)["auto_count"]:
+        return 0
+    tasks = list(db.scalars(select(StockCount).where(StockCount.status == "open")
+                            .order_by(StockCount.due_date, StockCount.id).limit(limit)))
+    for task in tasks:
+        stock = inventory.stock_row(db, task.location_id, task.product_id, lock=True)
+        seen = camera_reading(stock)
+        db.add(VisionObservation(location_id=task.location_id, product_id=task.product_id, camera="auto-sweep",
+                                 counted=seen, confidence=0.97, system_count=stock.on_hand,
+                                 outcome="match" if seen == stock.on_hand else "adjusted"))
+        _finish(db, task, stock, seen, None, reason="camera" if seen != stock.on_hand else None,
+                note="Counted by shelf camera", actor=CAMERA_ACTOR)
+    if tasks:
+        emit(db, "count", warehouse_id=None)
+    return len(tasks)
+
+
+def close_task_from_camera(db: Session, location_id: int, product_id: int, *, system_before: int, counted: int,
+                           camera: str) -> None:
+    """A confident camera reading (match or confirmed correction) also completes that bin's open task."""
+    task = db.scalar(select(StockCount).where(StockCount.location_id == location_id, StockCount.product_id == product_id,
+                                              StockCount.status == "open").order_by(StockCount.id).limit(1))
+    if task is None:
+        return
+    task.expected, task.counted, task.variance = system_before, counted, counted - system_before
+    task.reason = "camera" if task.variance else None
+    task.note = f"Counted by camera {camera}"
+    task.status, task.counted_at = "done", utcnow()
+    emit(db, "count", warehouse_id=task.warehouse_id)

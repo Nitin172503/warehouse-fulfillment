@@ -251,3 +251,54 @@ def test_manual_count_closes_the_open_cycle_task(manager, db_session):
     assert r.json()["count"]["id"] == task.id
     db.expire_all()
     assert task.status == "done"
+
+
+# --- automatic counting by shelf cameras -----------------------------------------------------------
+def test_cameras_work_through_the_count_list_when_switched_on(admin, operator, db_session):
+    db = db_session
+    counting.schedule_cycle_counts(db, per_site=4)
+    db.commit()
+    assert counting.auto_count(db) == 0  # off by default: people count
+    assert any(t["kind"] == "count" for t in operator.get("/api/home").json()["tasks"])
+    assert admin.patch("/api/settings/inventory", json={"auto_count": True}).json()["auto_count"] is True
+    db.expire_all()
+    assert counting.auto_count(db, limit=50) == 12
+    db.commit()
+    done = db.scalars(select(StockCount).where(StockCount.status == "done")).all()
+    assert len(done) == 12 and all(c.note == "Counted by shelf camera" and c.variance == 0 for c in done)
+    assert all(t["kind"] != "count" for t in operator.get("/api/home").json()["tasks"])  # nobody needs to count
+
+
+def test_camera_big_difference_still_needs_a_manager(admin, db_session):
+    db = db_session
+    stock = db.scalar(select(Stock).where(Stock.on_hand > 50))
+    db.add(StockCount(warehouse_id=stock.location.warehouse_id, location_id=stock.location_id, product_id=stock.product_id,
+                      source="cycle", status="open"))
+    db.commit()
+    admin.patch("/api/settings/inventory", json={"auto_count": True})
+    db.expire_all()
+    before = stock.on_hand
+    original = counting.camera_reading
+    counting.camera_reading = lambda s: s.on_hand - 40  # a camera that sees 40 fewer
+    try:
+        counting.auto_count(db)
+        db.commit()
+    finally:
+        counting.camera_reading = original
+    db.expire_all()
+    task = db.scalar(select(StockCount).where(StockCount.location_id == stock.location_id))
+    assert task.status == "awaiting_approval" and stock.on_hand == before
+
+
+def test_real_camera_reading_closes_the_open_task(db_session):
+    from wms.services import vision
+
+    db = db_session
+    stock = db.scalar(select(Stock).where(Stock.on_hand > 5))
+    db.add(StockCount(warehouse_id=stock.location.warehouse_id, location_id=stock.location_id, product_id=stock.product_id,
+                      source="cycle", status="open"))
+    db.commit()
+    assert vision.observe(db, stock.location, stock.product, stock.on_hand, 0.95, "aisle-cam-3") == "match"
+    db.commit()
+    task = db.scalar(select(StockCount).where(StockCount.location_id == stock.location_id))
+    assert task.status == "done" and task.variance == 0 and "aisle-cam-3" in task.note
