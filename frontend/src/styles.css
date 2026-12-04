@@ -526,3 +526,18 @@ h1, h2, h3, .kpi .value, .brand { font-weight: 700; letter-spacing: -0.015em; }
   .card, .kpi { break-inside: avoid; box-shadow: none; }
   .cols { grid-template-columns: 1fr 1fr; }
 }
+
+/* --- labels & camera scanning -------------------------------------------------------------------- */
+.label-sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.label { display: grid; justify-items: center; gap: 4px; padding: 12px 10px; background: #fff; color: #021f28; border: 1px dashed var(--border); border-radius: 8px; text-align: center; break-inside: avoid; }
+.label b { font-size: 14px; } .label span { font-size: 11px; color: #2f5560; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.label svg { max-width: 100%; height: auto; }
+.camera-scan { position: fixed; inset: 0; z-index: 70; background: #000; display: grid; }
+.camera-scan video { width: 100%; height: 100%; object-fit: cover; }
+.camera-frame { position: absolute; left: 50%; top: 45%; width: min(78vw, 360px); height: min(40vw, 180px); transform: translate(-50%, -50%); border: 3px solid var(--accent); border-radius: 14px; box-shadow: 0 0 0 9999px rgb(0 0 0 / .45); }
+.camera-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); background: rgb(2 31 40 / .9); color: #e8fffa; font-size: 14px; }
+@media print {
+  .label-sheet { grid-template-columns: repeat(3, 1fr); gap: 6mm; }
+  .label { border: 1px dashed #9cb; }
+  .page-head p { display: none; }
+}

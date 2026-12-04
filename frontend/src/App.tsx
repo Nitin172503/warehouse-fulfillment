@@ -13,6 +13,7 @@ import { OrdersPage } from "./pages/Orders";
 import { ProductsPage } from "./pages/Products";
 import { ProductDetailPage } from "./pages/ProductDetail";
 import { PurchasingPage } from "./pages/Purchasing";
+import { LabelsPage } from "./pages/Labels";
 import { ReportsPage } from "./pages/Reports";
 import { ScanPage } from "./pages/Scan";
 import { SettingsPage } from "./pages/Settings";
@@ -54,6 +55,7 @@ export function App() {
         <Route path="inventory/:id" element={<ProductDetailPage />} />
         <Route path="counts" element={<CountsPage />} />
         <Route path="scan" element={<ScanPage />} />
+        <Route path="labels" element={<LabelsPage />} />
         <Route path="warehouses" element={<WarehousesPage />} />
         <Route path="warehouses/:id" element={<WarehouseMapPage />} />
         <Route path="purchasing" element={<PurchasingPage />} />

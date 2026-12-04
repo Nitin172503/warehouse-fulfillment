@@ -17,6 +17,7 @@ const PAGES: { label: string; link: string; role: Role; words?: string }[] = [
   { label: "Purchase orders", link: "/purchasing", role: "viewer", words: "po supplier" },
   { label: "Forecasting", link: "/forecasting", role: "viewer", words: "demand" },
   { label: "Products", link: "/products", role: "viewer", words: "catalog sku" },
+  { label: "Labels", link: "/labels", role: "viewer", words: "barcode print sticker qr" },
   { label: "Reports", link: "/reports", role: "viewer", words: "analytics pdf csv export accuracy value" },
   { label: "Activity log", link: "/activity", role: "viewer", words: "audit history" },
   { label: "Account", link: "/account", role: "viewer", words: "password profile" },

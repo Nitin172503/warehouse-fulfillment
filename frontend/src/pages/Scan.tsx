@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ClipboardCheck, PackageOpen, ScanLine, Truck } from "lucide-react";
+import { Camera, Check, ClipboardCheck, PackageOpen, ScanLine, Truck } from "lucide-react";
 import { api, post } from "../api";
 import { useToast } from "../components/Toasts";
 import { CountModal, invalidateStock } from "../components/inventory";
 import { ErrorBox, PageHead, QtyInput, Segmented } from "../components/ui";
 import { fmtInt, timeAgo } from "../format";
 import type { Bin, PurchaseOrder } from "../types";
+
+// the camera reader is large: load it only when someone taps the camera button
+const CameraScanner = lazy(() => import("../components/CameraScanner").then((m) => ({ default: m.CameraScanner })));
 
 type Mode = "count" | "pick" | "receive";
 interface Found { type: "bin" | "product"; id: number; label: string }
@@ -22,6 +25,7 @@ export function ScanPage() {
   const [found, setFound] = useState<Found | null>(null);
   const [err, setErr] = useState("");
   const [recent, setRecent] = useState<Found[]>([]);
+  const [camera, setCamera] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { input.current?.focus(); }, [mode, found]);
   const lookup = async (raw: string) => {
@@ -49,10 +53,13 @@ export function ScanPage() {
           <ScanLine />
           <input ref={input} value={code} onChange={(e) => setCode(e.target.value)} inputMode="text" autoCapitalize="characters" autoComplete="off"
             placeholder={mode === "pick" ? "Scan the bin you're picking from" : "Scan a bin (NORTH-A1-03) or SKU"} aria-label="Scan or type a code" />
+          <button type="button" className="btn icon" onClick={() => setCamera(true)} aria-label="Scan with the camera" title="Scan with the camera"><Camera /></button>
           <button className="btn primary">Go</button>
         </form>
       )}
       {err && <div className="error-box">{err}</div>}
+      {camera && <Suspense fallback={<div className="camera-scan"><div className="camera-bar"><span>Starting the camera…</span></div></div>}>
+        <CameraScanner onClose={() => setCamera(false)} onCode={(c) => { setCamera(false); lookup(c); }} /></Suspense>}
       {mode === "count" && found && <CountTarget found={found} />}
       {mode === "pick" && found && (found.type === "bin" ? <PickAtBin found={found} onDone={() => setFound(null)} /> : <div className="error-box">For picking, scan the bin label, not the product.</div>)}
       {mode === "receive" && <Receive />}

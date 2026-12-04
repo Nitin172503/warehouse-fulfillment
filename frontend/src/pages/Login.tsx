@@ -22,7 +22,9 @@ function useAfterLogin(fallback: string) {
   const [params] = useSearchParams();
   return () => {
     const next = params.get("next");
-    nav(next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login") ? next : fallback, { replace: true });
+    // only follow plain in-app paths: "/orders?id=3" yes; "//evil.com", "/\\evil.com", "https:..." no
+    const safe = !!next && /^\/(?![/\\])[^\\\s]*$/.test(next) && !next.startsWith("/login");
+    nav(safe ? next! : fallback, { replace: true });
   };
 }
 
