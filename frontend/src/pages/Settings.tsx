@@ -13,8 +13,16 @@ export function SettingsPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const { data, error } = useQuery({ queryKey: ["inventory-settings"], queryFn: () => api<InventoryRules>("/api/settings/inventory") });
-  const [form, setForm] = useState<Record<keyof InventoryRules, string> | null>(null);
-  useEffect(() => { if (data && !form) setForm(Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])) as Record<keyof InventoryRules, string>); }, [data, form]);
+  type NumKey = Exclude<keyof InventoryRules, "auto_count">;
+  const [form, setForm] = useState<Record<NumKey, string> | null>(null);
+  useEffect(() => { if (data && !form) setForm(Object.fromEntries(Object.entries(data).filter(([k]) => k !== "auto_count").map(([k, v]) => [k, String(v)])) as Record<NumKey, string>); }, [data, form]);
+  const auto = useMutation({
+    mutationFn: (on: boolean) => patch<InventoryRules>("/api/settings/inventory", { auto_count: on }),
+    onSuccess: (r) => { for (const k of ["inventory-settings", "inventory-alerts", "counts", "home"]) qc.invalidateQueries({ queryKey: [k] });
+      toast("good", r.auto_count ? "Cameras now count automatically" : "Counting is back to your team",
+        r.auto_count ? "They work through the to-count list every minute, overdue bins first." : undefined); },
+    onError: (e: Error) => toast("critical", "Couldn't change counting", e.message),
+  });
   const save = useMutation({
     mutationFn: () => patch<InventoryRules>("/api/settings/inventory", {
       approval_units: parseInt(form!.approval_units, 10), approval_value: parseFloat(form!.approval_value),
@@ -30,7 +38,7 @@ export function SettingsPage() {
   });
   if (error) return <ErrorBox error={error} />;
   if (!form) return <Spinner />;
-  const field = (k: keyof InventoryRules, label: string, hint: string, step = 1) => (
+  const field = (k: NumKey, label: string, hint: string, step = 1) => (
     <div className="field"><label htmlFor={k}>{label}</label>
       <input id={k} className="input num" type="number" min={k === "stale_count_days" ? 1 : 0} step={step} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
       <p className="hint">{hint}</p></div>
@@ -42,6 +50,11 @@ export function SettingsPage() {
       <div className="cols">
         <div className="card">
           <div className="card-head"><h3>Stock counts</h3></div>
+          <label className="toggle-row">
+            <input type="checkbox" checked={!!data?.auto_count} disabled={!data || auto.isPending} onChange={(e) => auto.mutate(e.target.checked)} />
+            <span><b>Count automatically with shelf cameras</b>
+              <span>Cameras count the scheduled bins every minute, overdue first. Matches close the task; small differences fix stock; differences above the approval limit wait for a manager. Simulated in this setup.</span></span>
+          </label>
           <div className="grid-2">
             {field("approval_units", "Approval needed above (units)", "Operators' count differences larger than this wait for a manager.")}
             {field("approval_value", "…or above (value, $)", "Differences worth more than this also need approval.", 50)}

@@ -42,6 +42,7 @@ export function CountsPage() {
         <Segmented label="View" value={tab} onChange={(v) => setParams(v === "todo" ? {} : { tab: v }, { replace: true })}
           options={[{ value: "todo", label: `To count${s?.open ? ` (${s.open})` : ""}` }, { value: "approvals", label: `Approvals${s?.awaiting_approval ? ` (${s.awaiting_approval})` : ""}` }, { value: "history", label: "History" }]} />
       </div>
+      <CameraBanner />
       {error ? <ErrorBox error={error} /> : !data ? <Spinner /> : tab === "todo" ? <ToDo items={data.items} /> : tab === "approvals" ? <Approvals items={data.items} /> : <History items={data.items} />}
     </>
   );
@@ -132,7 +133,7 @@ function Approvals({ items }: { items: StockCount[] }) {
           <td className="r">{fmtInt(c.expected)}</td><td className="r">{fmtInt(c.counted)}</td>
           <td className="r nowrap"><b>{(c.variance ?? 0) > 0 ? "+" : ""}{fmtInt(c.variance)}</b><div className="muted sub-num">{fmtMoney(c.value)}</div></td>
           <td>{reasonLabel(c.reason)}{c.note && <div className="muted" style={{ fontSize: 12 }}>{c.note}</div>}</td>
-          <td className="nowrap">{c.counted_by ?? "—"}<div className="muted" style={{ fontSize: 12 }}>{timeAgo(c.counted_at)}</div></td>
+          <td className="nowrap">{c.counted_by ?? (c.note?.startsWith("Counted by") ? "📷 Camera" : "—")}<div className="muted" style={{ fontSize: 12 }}>{timeAgo(c.counted_at)}</div></td>
           <td className="nowrap">{can("manager") ? (c.counted_by === user?.name && user?.role !== "admin" ? <span className="muted">Needs someone else to approve</span> : <div className="decide">
             <input className="input" placeholder="Note" aria-label="Decision note" value={notes[c.id] ?? ""} onChange={(e) => setNotes({ ...notes, [c.id]: e.target.value })} />
             <button className="btn sm primary" disabled={decide.isPending} onClick={() => decide.mutate({ id: c.id, ok: true })}><Check />Approve</button>
@@ -156,7 +157,7 @@ function History({ items }: { items: StockCount[] }) {
           <td className="r">{fmtInt(c.expected)}</td><td className="r">{fmtInt(c.counted)}</td>
           <td><CountStatusPill c={c} /></td><td>{reasonLabel(c.reason)}{c.decision_note && <div className="muted" style={{ fontSize: 12 }}>{c.decided_by}: {c.decision_note}</div>}</td>
           <td>{SRC[c.source] ?? c.source}{c.due_date && c.source === "cycle" && <div className="muted" style={{ fontSize: 12 }}>for {fmtDay(c.due_date)}</div>}</td>
-          <td>{c.counted_by ?? c.decided_by ?? (c.status === "done" ? "Autopilot" : "—")}</td>
+          <td>{c.note?.startsWith("Counted by") && !c.counted_by ? "📷 Camera" : c.counted_by ?? c.decided_by ?? (c.status === "done" ? "Autopilot" : "—")}</td>
         </tr>))}</tbody></table></div>
   );
 }
@@ -170,4 +171,17 @@ function ReasonTags({ text }: { text: string | null }) {
     .replace(/^a camera saw a different number$/i, "Camera mismatch").replace(/^recent short pick or correction$/i, "Recent short pick")
     .replace(/^requested by /i, "Asked by ").replace(/^fast mover$/i, "Fast mover");
   return <div className="chip-row">{parts.map((t) => <span key={t} className={cls(t)}>{label(t[0].toUpperCase() + t.slice(1))}</span>)}</div>;
+}
+
+/** Tells people the cameras are on, so nobody counts bins twice. */
+function CameraBanner() {
+  const { can } = useAuth();
+  const { data } = useQuery({ queryKey: ["inventory-settings"], queryFn: () => api<{ auto_count: boolean }>("/api/settings/inventory") });
+  if (!data?.auto_count) return null;
+  return (
+    <div className="camera-banner" role="status">
+      <span aria-hidden="true">📷</span>
+      <div><b>Shelf cameras are counting automatically.</b> They work through this list every minute, overdue bins first. You only need to act on <b>Approvals</b> (large differences){can("admin") ? <>. Turn it off in <Link to="/settings">Settings</Link>.</> : "."}</div>
+    </div>
+  );
 }

@@ -495,3 +495,7 @@ svg.map.large { width: 100%; height: auto; display: block; }
 .all-clear { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px dashed var(--border); border-radius: 10px; }
 .all-clear svg { width: 28px; height: 28px; color: var(--good); flex: none; }
 .all-clear div { display: grid; } .all-clear span { font-size: 12px; color: var(--text-muted); }
+.toggle-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); margin-bottom: 14px; cursor: pointer; }
+.toggle-row input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
+.toggle-row span { display: grid; gap: 2px; } .toggle-row span span { font-size: 12px; color: var(--text-muted); }
+.camera-banner { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); margin-bottom: 14px; font-size: 13px; color: var(--text-secondary); }

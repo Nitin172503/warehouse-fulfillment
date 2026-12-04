@@ -38,6 +38,8 @@ def observe(db: Session, location: Location, product: Product, counted: int, con
             outcome = "adjusted"
         else:
             outcome = "pending"
+    if outcome in ("match", "adjusted"):
+        counting.close_task_from_camera(db, location.id, product.id, system_before=system, counted=counted, camera=camera)
     db.add(VisionObservation(location_id=location.id, product_id=product.id, camera=camera, counted=max(0, counted),
                              confidence=confidence, system_count=system, outcome=outcome))
     if outcome != "match":

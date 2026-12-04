@@ -99,7 +99,7 @@ export interface StockCount {
 }
 
 export interface Accuracy { counts: number; exact: number; pct: number | null; within_2pct: number | null }
-export interface InventoryRules { approval_units: number; approval_value: number; daily_counts_per_site: number; stale_count_days: number }
+export interface InventoryRules { approval_units: number; approval_value: number; daily_counts_per_site: number; stale_count_days: number; auto_count: boolean }
 export interface InventoryAlert { level: "critical" | "serious" | "warning" | "info"; kind: string; title: string; detail: string; link: string }
 export interface InventoryAlerts { alerts: InventoryAlert[]; accuracy: Accuracy; settings: InventoryRules; reasons: { value: string; label: string }[] }
 

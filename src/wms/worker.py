@@ -84,6 +84,7 @@ class Worker:
             self._every("backorders", 15, fulfillment.retry_backorders)
             self._every("forecast", 300, self._daily_forecast)
             self._every("cycle_counts", 600, counting.schedule_cycle_counts)  # once per day per site; idempotent
+            self._every("auto_count", 60, counting.auto_count)  # shelf cameras, when switched on in Settings
             if self.demo:
                 self._every("demo_orders", s.demo_order_interval_s, self.demo.generate_order)
                 self._every("demo_cameras", 20, self.demo.camera_sweep)
