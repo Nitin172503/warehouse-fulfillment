@@ -151,11 +151,30 @@ class StockMovement(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
 
+class Customer(Base):
+    """Who orders are shipped to. (x, y) is the delivery point on the network map (km grid)."""
+
+    __tablename__ = "customers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(160), index=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    address: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    city: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    postcode: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    country: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    x: Mapped[float] = mapped_column(Float, default=50.0)
+    y: Mapped[float] = mapped_column(Float, default=50.0)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class Order(Base):
     __tablename__ = "orders"
     id: Mapped[int] = mapped_column(primary_key=True)
     number: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True)
-    customer: Mapped[str] = mapped_column(String(160))
+    customer: Mapped[str] = mapped_column(String(160))  # name at the time of ordering (kept if the customer is renamed)
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"), nullable=True, index=True)
     dest_x: Mapped[float] = mapped_column(Float)
     dest_y: Mapped[float] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(20), index=True, default=OrderStatus.allocated.value)

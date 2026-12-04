@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import audit
 from ..db import emit, utcnow
-from ..models import Allocation, Order, OrderLine, OrderStatus, PickJob, Product, User, Warehouse
+from ..models import Allocation, Customer, Order, OrderLine, OrderStatus, PickJob, Product, User, Warehouse
 from . import inventory
 
 AGENT = "agent:fulfillment"
@@ -157,8 +157,20 @@ def route_order(db: Session, order: Order, *, reason: str = "new order", exclude
     return result
 
 
-def create_order(db: Session, *, customer: str, dest: tuple[float, float], lines: list[tuple[int, int]],
-                 user: User | None, source: str = "manual") -> Order:
+def find_or_create_customer(db: Session, name: str, dest: tuple[float, float]) -> Customer:
+    """Orders always belong to a customer record: reuse one with the same name, else create it."""
+    name = name.strip() or "Walk-in customer"
+    c = db.scalar(select(Customer).where(func.lower(Customer.name) == name.lower()).order_by(Customer.id).limit(1))
+    if c is None:
+        c = Customer(name=name, x=float(dest[0]), y=float(dest[1]))
+        db.add(c)
+        db.flush()
+    return c
+
+
+def create_order(db: Session, *, customer: str | None = None, dest: tuple[float, float] | None = None,
+                 lines: list[tuple[int, int]], user: User | None, source: str = "manual",
+                 customer_id: int | None = None) -> Order:
     if not lines:
         raise OrderError("an order needs at least one line")
     merged: dict[int, int] = defaultdict(int)
@@ -170,7 +182,16 @@ def create_order(db: Session, *, customer: str, dest: tuple[float, float], lines
     missing = [pid for pid in merged if pid not in products or not products[pid].is_active]
     if missing:
         raise OrderError(f"unknown or inactive product id(s): {missing}")
-    order = Order(customer=customer.strip() or "Walk-in customer", dest_x=float(dest[0]), dest_y=float(dest[1]),
+    if customer_id is not None:
+        cust = db.get(Customer, customer_id)
+        if cust is None:
+            raise OrderError("unknown customer")
+    elif customer:
+        cust = find_or_create_customer(db, customer, dest or (50.0, 50.0))
+    else:
+        raise OrderError("an order needs a customer")
+    dest = dest or (cust.x, cust.y)
+    order = Order(customer=cust.name, customer_id=cust.id, dest_x=float(dest[0]), dest_y=float(dest[1]),
                   source=source, created_by_id=user.id if user else None,
                   lines=[OrderLine(product_id=p, qty=q) for p, q in merged.items()])
     db.add(order)

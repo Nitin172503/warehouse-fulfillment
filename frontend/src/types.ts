@@ -28,10 +28,17 @@ export interface OneTimeLink { url: string; expires_at: string; kind: "invite" |
 
 export type OrderStatus = "allocated" | "picking" | "backordered" | "picked" | "shipped" | "cancelled";
 
+export interface Customer {
+  id: number; name: string; email: string | null; phone: string | null; address: string | null; city: string | null;
+  postcode: string | null; country: string | null; x: number; y: number; notes: string | null; created_at: string;
+  orders?: number; last_order_at?: string | null; units?: number;
+}
+
 export interface OrderSummary {
   id: number;
   number: string;
   customer: string;
+  customer_id?: number | null;
   status: OrderStatus;
   source: string;
   destination: { x: number; y: number };

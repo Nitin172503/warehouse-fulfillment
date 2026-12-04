@@ -107,9 +107,37 @@ class Point(BaseModel):
 
 
 class OrderCreateIn(BaseModel):
-    customer: str = Field(min_length=1, max_length=160)
-    destination: Point
+    """Give `customer_id` (ships to their saved address), or a `customer` name (found or created)."""
+    customer_id: int | None = None
+    customer: str | None = Field(default=None, min_length=1, max_length=160)
+    destination: Point | None = None
     lines: list[LineIn] = Field(min_length=1, max_length=50)
+
+
+class CustomerIn(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, max_length=40)
+    address: str | None = Field(default=None, max_length=255)
+    city: str | None = Field(default=None, max_length=120)
+    postcode: str | None = Field(default=None, max_length=20)
+    country: str | None = Field(default=None, max_length=80)
+    x: float = Field(default=50, ge=0, le=100)
+    y: float = Field(default=50, ge=0, le=100)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class CustomerUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, max_length=40)
+    address: str | None = Field(default=None, max_length=255)
+    city: str | None = Field(default=None, max_length=120)
+    postcode: str | None = Field(default=None, max_length=20)
+    country: str | None = Field(default=None, max_length=80)
+    x: float | None = Field(default=None, ge=0, le=100)
+    y: float | None = Field(default=None, ge=0, le=100)
+    notes: str | None = Field(default=None, max_length=2000)
 
 
 class PickIn(BaseModel):
@@ -212,7 +240,7 @@ def user_out(u: User) -> dict:
 def order_summary(o: Order, product_names: dict[int, str] | None = None) -> dict:
     names = product_names or {}
     return {
-        "id": o.id, "number": o.number, "customer": o.customer, "status": o.status, "source": o.source,
+        "id": o.id, "number": o.number, "customer": o.customer, "customer_id": o.customer_id, "status": o.status, "source": o.source,
         "destination": {"x": o.dest_x, "y": o.dest_y}, "created_at": iso(o.created_at),
         "picked_at": iso(o.picked_at), "shipped_at": iso(o.shipped_at), "reroute_count": o.reroute_count,
         "units": sum(l.qty for l in o.lines),

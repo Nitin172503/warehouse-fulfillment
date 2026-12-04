@@ -7,6 +7,8 @@ import { ActivityPage } from "./pages/Activity";
 import { DashboardPage } from "./pages/Dashboard";
 import { ForecastingPage } from "./pages/Forecasting";
 import { CountsPage } from "./pages/Counts";
+import { CustomersPage } from "./pages/Customers";
+import { PackingSlipPage } from "./pages/PackingSlip";
 import { InventoryPage } from "./pages/Inventory";
 import { AdminLoginPage, ForgotPage, LoginPage, SetPasswordPage, SignupPage } from "./pages/Login";
 import { OrdersPage } from "./pages/Orders";
@@ -51,6 +53,8 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<DashboardPage />} />
         <Route path="orders" element={<OrdersPage />} />
+        <Route path="orders/:id/slip" element={<PackingSlipPage />} />
+        <Route path="customers" element={<CustomersPage />} />
         <Route path="inventory" element={<InventoryPage />} />
         <Route path="inventory/:id" element={<ProductDetailPage />} />
         <Route path="counts" element={<CountsPage />} />
