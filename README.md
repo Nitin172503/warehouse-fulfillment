@@ -165,6 +165,8 @@ All settings are environment variables (or a `.env` file):
 | `WMS_SIMULATE_ROBOTS` | `1` | Built-in robot fleet; `0` when a real fleet manager confirms picks |
 | `WMS_ACCESS_TOKEN_MINUTES` | `720` | Session length |
 | `WMS_ADMIN_EMAIL` / `WMS_ADMIN_PASSWORD` / `WMS_ADMIN_NAME` | – | Create this administrator on start-up if missing |
+| `WMS_EMAIL_API_KEY` / `WMS_EMAIL_FROM` | – | [Resend](https://resend.com) key and sender: invites, reset links, account-request alerts and a daily summary are emailed. Without them links are shown on screen |
+| `WMS_PUBLIC_URL` | – | The app's public address, used for links in emails |
 
 ## Tests
 

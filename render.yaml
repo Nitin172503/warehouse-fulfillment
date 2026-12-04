@@ -26,3 +26,11 @@ services:
         sync: false
       - key: WMS_ADMIN_PASSWORD
         sync: false
+      # Email (optional, free at resend.com): invite/reset links and the daily summary are emailed.
+      # Leave empty to keep showing links on screen.
+      - key: WMS_EMAIL_API_KEY
+        sync: false
+      - key: WMS_EMAIL_FROM
+        sync: false
+      - key: WMS_PUBLIC_URL
+        value: "https://warehouse-wms-yh3k.onrender.com"

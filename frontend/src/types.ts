@@ -24,7 +24,7 @@ export interface SearchHit { id: number; label: string; sub: string; link: strin
 export interface SearchResults { orders: SearchHit[]; products: SearchHit[]; bins: SearchHit[]; people: SearchHit[] }
 
 export interface AuthConfig { demo: boolean; allow_signup: boolean; role_labels: Record<Role, string>; demo_accounts: { email: string; name: string; role: Role }[]; demo_password: string | null }
-export interface OneTimeLink { url: string; expires_at: string; kind: "invite" | "reset" }
+export interface OneTimeLink { url: string; expires_at: string; kind: "invite" | "reset"; emailed?: boolean }
 
 export type OrderStatus = "allocated" | "picking" | "backordered" | "picked" | "shipped" | "cancelled";
 
