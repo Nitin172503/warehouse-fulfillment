@@ -33,7 +33,7 @@ export function LabelsPage() {
       {!whs || (kind === "bins" ? !locs : !products) ? <Spinner /> : (
         <div className="label-sheet">
           {labels.map((l) => (
-            <div key={l.value} className="label">
+            <div key={l.value} className="barcode-label">
               <b>{l.title}</b>
               <Barcode value={l.value} />
               <span>{l.sub}</span>
