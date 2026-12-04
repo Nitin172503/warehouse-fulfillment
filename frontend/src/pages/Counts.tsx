@@ -184,7 +184,7 @@ function CameraBanner() {
   return (
     <div className="camera-banner" role="status">
       <span aria-hidden="true">📷</span>
-      <div><b>Shelf cameras are counting automatically.</b> They work through this list every minute, overdue bins first. You only need to act on <b>Approvals</b> (large differences){can("admin") ? <>. Turn it off in <Link to="/settings">Settings</Link>.</> : "."}</div>
+      <div><b>Shelf cameras are counting automatically.</b> Bins are counted the moment they're scheduled, so this list stays empty. You only need to act on <b>Approvals</b> (large differences){can("admin") ? <>. Turn it off in <Link to="/settings">Settings</Link>.</> : "."}</div>
     </div>
   );
 }
