@@ -48,7 +48,10 @@ def list_orders(
 
 @router.post("/orders", status_code=201)
 def create_order(body: OrderCreateIn, user: User = Depends(require(Role.operator)), db: Session = Depends(get_db)):
-    order = fulfillment.create_order(db, customer=body.customer, dest=(body.destination.x, body.destination.y),
+    if body.customer_id is None and not body.customer:
+        raise HTTPException(422, "Choose a customer or type a customer name.")
+    order = fulfillment.create_order(db, customer=body.customer, customer_id=body.customer_id,
+                                     dest=(body.destination.x, body.destination.y) if body.destination else None,
                                      lines=[(l.product_id, l.qty) for l in body.lines], user=user)
     db.commit()
     return order_summary(order, _names(db))

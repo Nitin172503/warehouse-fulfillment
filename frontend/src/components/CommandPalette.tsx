@@ -11,6 +11,7 @@ interface Item { key: string; label: string; sub?: string; link: string; group: 
 const PAGES: { label: string; link: string; role: Role; words?: string }[] = [
   { label: "Dashboard", link: "/", role: "viewer", words: "home overview" },
   { label: "Orders", link: "/orders", role: "viewer" },
+  { label: "Customers", link: "/customers", role: "viewer", words: "client address buyer" },
   { label: "Inventory", link: "/inventory", role: "viewer", words: "stock" },
   { label: "Stock counts", link: "/counts", role: "viewer", words: "cycle count" },
   { label: "Warehouses & robots", link: "/warehouses", role: "viewer", words: "floor map sites" },
@@ -26,6 +27,7 @@ const PAGES: { label: string; link: string; role: Role; words?: string }[] = [
 ];
 const ACTIONS: { label: string; link: string; role: Role }[] = [
   { label: "New order", link: "/orders?new=1", role: "operator" },
+  { label: "New customer", link: "/customers?new=1", role: "operator" },
   { label: "New purchase order", link: "/purchasing?new=0", role: "operator" },
   { label: "Count a bin", link: "/counts", role: "operator" },
   { label: "Import counts from CSV", link: "/inventory?import=1", role: "manager" },

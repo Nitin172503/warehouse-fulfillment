@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Search, X } from "lucide-react";
+import { FileText, Plus, Search, X } from "lucide-react";
 import { api, post } from "../api";
 import { useAuth } from "../auth";
 import { useToast } from "../components/Toasts";
 import { Drawer, ErrorBox, Modal, OrderStatusPill, PageHead, Pill, QtyInput, Segmented } from "../components/ui";
 import { actorLabel, fmtDateTime, fmtDuration, timeAgo } from "../format";
-import type { OrderDetail, OrderSummary, Product, Warehouse } from "../types";
+import type { Customer, OrderDetail, OrderSummary, Product, Warehouse } from "../types";
 
 const PAGE = 50;
 const FILTERS = [
@@ -81,7 +81,7 @@ export function OrdersPage() {
         </div>
       )}
       {openId && <OrderDrawer id={Number(openId)} onClose={() => update({ id: null })} />}
-      {creating && <NewOrderModal onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); update({ id: String(id) }); }} />}
+      {creating && <NewOrderModal customerId={Number(params.get("customer")) || undefined} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); update({ id: String(id) }); }} />}
     </>
   );
 }
@@ -107,17 +107,18 @@ function OrderDrawer({ id, onClose }: { id: number; onClose: () => void }) {
 
   return (
     <Drawer title={o.number} badge={<OrderStatusPill status={o.status} />} onClose={onClose}
-      footer={can("operator") && (o.status === "picked" || cancellable) ? <>
-        {o.status === "picked" && <button className="btn primary" disabled={act.isPending} onClick={() => act.mutate({ path: `/api/orders/${id}/ship` })}>Mark as shipped</button>}
-        {cancellable && <button className="btn danger" disabled={act.isPending} onClick={() => confirm(`Cancel ${o.number}? Reserved stock will be released.`) && act.mutate({ path: `/api/orders/${id}/cancel` })}><X />Cancel order</button>}
-      </> : undefined}>
+      footer={<>
+        <Link className="btn" to={`/orders/${id}/slip`}><FileText />Packing slip</Link>
+        {can("operator") && o.status === "picked" && <button className="btn primary" disabled={act.isPending} onClick={() => act.mutate({ path: `/api/orders/${id}/ship` })}>Mark as shipped</button>}
+        {can("operator") && cancellable && <button className="btn danger" disabled={act.isPending} onClick={() => confirm(`Cancel ${o.number}? Reserved stock will be released.`) && act.mutate({ path: `/api/orders/${id}/cancel` })}><X />Cancel order</button>}
+      </>}>
       {o.status !== "cancelled" && (
         <div className="steps">{["Received", "Allocated", "Picking", "Picked", "Shipped"].map((s, i) => (
           <div key={s} className={i <= stage ? "done" : o.status === "backordered" && i === 1 ? "bad" : ""}>{s}</div>))}</div>
       )}
       <h4>Details</h4>
       <dl className="kv">
-        <dt>Customer</dt><dd>{o.customer}</dd>
+        <dt>Customer</dt><dd>{o.customer_id ? <Link to={`/customers?id=${o.customer_id}`}>{o.customer}</Link> : o.customer}</dd>
         <dt>Placed</dt><dd>{fmtDateTime(o.created_at)}</dd>
         <dt>Shipped</dt><dd>{o.shipped_at ? `${fmtDateTime(o.shipped_at)} (${fmtDuration((new Date(o.shipped_at).getTime() - new Date(o.created_at).getTime()) / 1000)})` : "Not yet"}</dd>
         <dt>Destination</dt><dd>({o.destination.x.toFixed(0)}, {o.destination.y.toFixed(0)}) on the delivery map</dd>
@@ -150,17 +151,20 @@ function OrderDrawer({ id, onClose }: { id: number; onClose: () => void }) {
 
 const PRESETS = [{ label: "North", x: 15, y: 85 }, { label: "Central", x: 50, y: 50 }, { label: "South", x: 85, y: 10 }];
 
-function NewOrderModal({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) {
+function NewOrderModal({ onClose, onCreated, customerId }: { onClose: () => void; onCreated: (id: number) => void; customerId?: number }) {
   const toast = useToast();
   const { data: products } = useQuery({ queryKey: ["products"], queryFn: () => api<Product[]>("/api/products") });
+  const { data: customers } = useQuery({ queryKey: ["customers", ""], queryFn: () => api<Customer[]>("/api/customers") });
   const [customer, setCustomer] = useState("");
+  useEffect(() => { const c = customers?.find((x) => x.id === customerId); if (c && !customer) setCustomer(c.name); }, [customers, customerId]); // eslint-disable-line
+  const known = customers?.find((c) => c.name.toLowerCase() === customer.trim().toLowerCase());
   const [lines, setLines] = useState<{ product_id: number; qty: number }[]>([]);
   const [dest, setDest] = useState(PRESETS[0]);
   const [err, setErr] = useState("");
   useEffect(() => { if (products?.length && !lines.length) setLines([{ product_id: products[0].id, qty: 1 }]); }, [products]); // eslint-disable-line
 
   const create = useMutation({
-    mutationFn: () => post<OrderSummary>("/api/orders", { customer, destination: { x: dest.x, y: dest.y }, lines }),
+    mutationFn: () => post<OrderSummary>("/api/orders", known ? { customer_id: known.id, lines } : { customer, destination: { x: dest.x, y: dest.y }, lines }),
     onSuccess: (o) => {
       toast(o.status === "backordered" ? "warning" : "good", `${o.number} placed`,
         o.status === "backordered" ? "Not all of it is in stock. It ships automatically when stock arrives." : "Stock is reserved and a robot will pick it shortly.");
@@ -173,7 +177,10 @@ function NewOrderModal({ onClose, onCreated }: { onClose: () => void; onCreated:
     <Modal title="New order" subtitle="The fulfillment agent picks the cheapest site that can ship it, or splits it across sites." onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn primary" disabled={create.isPending || !customer.trim() || !lines.length} onClick={() => create.mutate()}>Place order</button></>}>
-      <div className="field"><label htmlFor="cust">Customer</label><input id="cust" className="input" value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Customer name" /></div>
+      <div className="field"><label htmlFor="cust">Customer</label>
+        <input id="cust" className="input" list="customer-list" value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Start typing a customer name" autoComplete="off" />
+        <datalist id="customer-list">{customers?.map((c) => <option key={c.id} value={c.name}>{[c.city, c.postcode].filter(Boolean).join(" ")}</option>)}</datalist>
+        <span className="hint">{known ? `Existing customer${known.address ? ` · ships to ${[known.address, known.city].filter(Boolean).join(", ")}` : ""}` : customer.trim() ? "New customer: they'll be added to Customers." : "Pick an existing customer or type a new name."}</span></div>
       <div className="field"><span className="label">Items</span>
         <div className="lines">{lines.map((l, i) => (
           <div className="line" key={i}>
@@ -184,9 +191,9 @@ function NewOrderModal({ onClose, onCreated }: { onClose: () => void; onCreated:
             <button className="btn ghost icon" aria-label="Remove item" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, j) => j !== i))}><X /></button>
           </div>))}</div>
         <button className="btn sm" style={{ justifySelf: "start" }} onClick={() => products && setLines([...lines, { product_id: products[0].id, qty: 1 }])}><Plus />Add item</button></div>
-      <div className="field"><span className="label">Ship to</span>
+      {!known && <div className="field"><span className="label">Ship to</span>
         <Segmented label="Destination" value={dest.label} onChange={(v) => setDest(PRESETS.find((p) => p.label === v)!)}
-          options={PRESETS.map((p) => ({ value: p.label, label: `Near ${p.label}` }))} /></div>
+          options={PRESETS.map((p) => ({ value: p.label, label: `Near ${p.label}` }))} /></div>}
       <div className="form-err" role="alert">{err}</div>
     </Modal>
   );
