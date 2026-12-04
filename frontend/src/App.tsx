@@ -13,6 +13,7 @@ import { OrdersPage } from "./pages/Orders";
 import { ProductsPage } from "./pages/Products";
 import { ProductDetailPage } from "./pages/ProductDetail";
 import { PurchasingPage } from "./pages/Purchasing";
+import { ReportsPage } from "./pages/Reports";
 import { ScanPage } from "./pages/Scan";
 import { SettingsPage } from "./pages/Settings";
 import { UsersPage } from "./pages/Users";
@@ -59,6 +60,7 @@ export function App() {
         <Route path="forecasting" element={<ForecastingPage />} />
         <Route path="products" element={<ProductsPage />} />
         <Route path="activity" element={<ActivityPage />} />
+        <Route path="reports" element={<ReportsPage />} />
         <Route path="account" element={<AccountPage />} />
         {can("admin") && <Route path="users" element={<UsersPage />} />}
         {can("admin") && <Route path="settings" element={<SettingsPage />} />}
