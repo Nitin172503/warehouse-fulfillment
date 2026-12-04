@@ -25,6 +25,7 @@ from ..schemas import (ApproveIn, AuthSettingsIn, ForgotIn, LoginIn, PasswordCha
                        RoleLabelsIn, SignupIn, UserCreateIn, UserUpdateIn, iso, user_out)
 from ..security import (COOKIE, LINK_LIFETIME, NO_PASSWORD, create_token, current_user, hash_link_token,
                         hash_password, new_link_token, require, throttle, verify_password)
+from ..services import email
 from ..services.seed import DEMO_PASSWORD, DEMO_USERS
 
 router = APIRouter(prefix="/api", tags=["auth & users"])
@@ -33,7 +34,7 @@ AUTH_SETTINGS_KEY = "auth_settings"
 
 def auth_settings(db: Session) -> dict:
     row = db.get(SystemSetting, AUTH_SETTINGS_KEY)
-    return {"allow_signup": True, **(row.value if row and isinstance(row.value, dict) else {})}
+    return {"allow_signup": True, "daily_summary": True, **(row.value if row and isinstance(row.value, dict) else {})}
 
 
 def is_demo_account(user: User) -> bool:
@@ -54,9 +55,28 @@ def make_link(db: Session, request: Request, user: User, kind: str, by: User | N
     row = AuthToken(user_id=user.id, kind=kind, token_hash=digest, expires_at=utcnow() + LINK_LIFETIME[kind],
                     created_by_id=by.id if by else None)
     db.add(row)
-    base = str(request.base_url).rstrip("/")
+    base = (get_settings().public_url or str(request.base_url)).rstrip("/")
     return {"url": f"{base}/{'invite' if kind == 'invite' else 'reset'}/{token}", "expires_at": iso(row.expires_at),
             "kind": kind}
+
+
+def email_link(user: User, link: dict, by: User | None) -> bool:
+    """Send an invite or reset link to the person. False when email isn't set up (or failed)."""
+    who = by.name if by else "An administrator"
+    if link["kind"] == "invite":
+        return email.send(user.email, "You're invited to Warehouse Control",
+                          f"Hi {user.name},\n\n{who} invited you to Warehouse Control. Choose a password to finish setting up your "
+                          "account. The link works once and expires in 7 days.", button=("Create my account", link["url"]))
+    return email.send(user.email, "Reset your Warehouse Control password",
+                      f"Hi {user.name},\n\nUse this link to choose a new password. It works once and expires in 24 hours. "
+                      "If you didn't ask for this, you can ignore this email.", button=("Choose a new password", link["url"]))
+
+
+def email_admins(db: Session, subject: str, text: str, link_path: str, request: Request) -> None:
+    admins = [u.email for u in db.scalars(select(User).where(User.role == Role.admin.value, User.is_active.is_(True),
+                                                             User.approved.is_(True))) if not is_demo_account(u)]
+    base = (get_settings().public_url or str(request.base_url)).rstrip("/")
+    email.send(admins, subject, text, button=("Open Users", f"{base}{link_path}"))
 
 
 def find_link(db: Session, token: str) -> AuthToken | None:
@@ -178,6 +198,10 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
                      + (f": {body.note}" if body.note else ""), actor="system", level="warning")
         emit(db, "users")
         db.commit()
+        email_admins(db, f"Account request from {body.name}",
+                     f"{body.name} ({email}) asked for an account on Warehouse Control."
+                     + (f"\n\nThey said: {body.note}" if body.note else "") + "\n\nApprove or decline it on the Users page.",
+                     "/users", request)
     # same answer whether or not the email exists, so this can't be used to find accounts
     return {"ok": True, "message": "Request sent. An administrator will review it; you can sign in once it's approved."}
 
@@ -195,7 +219,16 @@ def forgot(body: ForgotIn, request: Request, db: Session = Depends(get_db)):
                      actor="system", level="warning")
         emit(db, "users")
         db.commit()
-    return {"ok": True, "message": "If that email has an account, an administrator has been asked to send you a reset link."}
+        if email.configured() and not is_demo_account(user):
+            # with email set up, the person gets their reset link straight away; admins are told
+            link = make_link(db, request, user, "reset", None)
+            db.commit()
+            email_link(user, link, None)
+        else:
+            email_admins(db, f"Password reset requested by {user.name}",
+                         f"{user.name} ({user.email}) asked for a password reset. Create a reset link for them on the Users page.",
+                         "/users", request)
+    return {"ok": True, "message": "If that email has an account, a reset link is on its way (or an administrator will send you one)."}
 
 
 @router.get("/auth/link")
@@ -259,6 +292,8 @@ def create_user(body: UserCreateIn, request: Request, admin: User = Depends(requ
     db.add(user)
     db.flush()
     link = None if body.password else make_link(db, request, user, "invite", admin)
+    if link:
+        link["emailed"] = email_link(user, link, admin)
     audit.record(db, "user.create", "user", user.email,
                  f"{admin.email} {'invited' if link else 'added'} {user.email} as {user.role}", user=admin)
     db.commit()
@@ -305,6 +340,7 @@ def user_link(user_id: int, request: Request, admin: User = Depends(require(Role
         raise HTTPException(status.HTTP_409_CONFLICT, "Approve the account request first.")
     kind = "reset" if user.has_password else "invite"
     link = make_link(db, request, user, kind, admin)
+    link["emailed"] = email_link(user, link, admin)
     audit.record(db, f"user.{kind}_link", "user", user.email,
                  f"{admin.email} created {'an invite' if kind == 'invite' else 'a password reset'} link for {user.email}",
                  user=admin)
@@ -365,7 +401,8 @@ def update_auth_settings(body: AuthSettingsIn, admin: User = Depends(require(Rol
     else:
         row.value = merged
     audit.record(db, "settings.auth", "settings", AUTH_SETTINGS_KEY,
-                 f"{admin.email} {'allowed' if merged['allow_signup'] else 'turned off'} account requests", user=admin)
+                 f"{admin.email} updated sign-in settings: account requests {'on' if merged['allow_signup'] else 'off'}, "
+                 f"daily summary {'on' if merged.get('daily_summary', True) else 'off'}", user=admin)
     db.commit()
     return merged
 
@@ -392,3 +429,20 @@ def update_role_labels(body: RoleLabelsIn, admin: User = Depends(require(Role.ad
         emit(db, "settings")
     db.commit()
     return after
+
+
+@router.get("/settings/email")
+def email_status(_: User = Depends(require(Role.admin))):
+    s = get_settings()
+    return {"configured": email.configured(), "from": s.email_from, "public_url": s.public_url}
+
+
+@router.post("/settings/email/test")
+def email_test(admin: User = Depends(require(Role.admin))):
+    if not email.configured():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email isn't set up yet: add WMS_EMAIL_API_KEY and WMS_EMAIL_FROM in Render.")
+    ok = email.send(admin.email, "Warehouse Control test email", f"Hi {admin.name},\n\nEmail is working. Invites, reset links "
+                    "and the daily summary will be sent from this address.")
+    if not ok:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The email service refused the message. Check the API key and that the sender domain is verified in Resend.")
+    return {"sent_to": admin.email}

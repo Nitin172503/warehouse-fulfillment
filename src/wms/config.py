@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     admin_email: str | None = None
     admin_password: str | None = None
     admin_name: str = "Administrator"
+    # Email (optional): a Resend API key and a sender like "Warehouse Control <alerts@yourdomain.com>".
+    # Without them, invite/reset links are shown on screen to copy, as before.
+    email_api_key: str | None = None
+    email_from: str | None = None
+    public_url: str | None = None  # e.g. https://warehouse-wms-yh3k.onrender.com, used for links in emails
 
     @field_validator("database_url")
     @classmethod

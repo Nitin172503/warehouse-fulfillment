@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, Factory, Package, Users } from "lucide-react";
-import { api, patch } from "../api";
+import { api, patch, post } from "../api";
 import { useToast } from "../components/Toasts";
 import { ErrorBox, PageHead, Spinner } from "../components/ui";
 import { DEFAULT_ROLE_LABELS, ROLE_ORDER, useRoleLabels } from "../roles";
@@ -72,6 +72,7 @@ export function SettingsPage() {
           <p className="hint" style={{ fontSize: 12, color: "var(--text-muted)" }}>Requests can't sign in until you approve them on the Users page and pick their role.
             Sign-in pages: <code>/login</code> for everyone, <code>/admin/login</code> for administrators.</p>
         </div>
+        <EmailCard />
         <VersionCard />
         <div className="card">
           <div className="card-head"><h3>Also managed by admins</h3></div>
@@ -144,6 +145,40 @@ function VersionCard() {
         <dt>Running since</dt><dd>{started.toLocaleString()}</dd>
         <dt>Mode</dt><dd>{data.demo ? "Demo" : "Live"}</dd>
       </dl>
+    </div>
+  );
+}
+
+/** Email status, the daily summary switch, and a test button. */
+function EmailCard() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data } = useQuery({ queryKey: ["email-settings"], queryFn: () => api<{ configured: boolean; from: string | null; public_url: string | null }>("/api/settings/email") });
+  const { data: auth } = useQuery({ queryKey: ["auth-settings"], queryFn: () => api<{ allow_signup: boolean; daily_summary: boolean }>("/api/settings/auth") });
+  const test = useMutation({
+    mutationFn: () => post<{ sent_to: string }>("/api/settings/email/test", {}),
+    onSuccess: (r) => toast("good", "Test email sent", `Check ${r.sent_to}.`),
+    onError: (e: Error) => toast("critical", "Couldn't send", e.message),
+  });
+  const daily = useMutation({
+    mutationFn: (on: boolean) => patch("/api/settings/auth", { daily_summary: on }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["auth-settings"] }); toast("good", "Saved"); },
+  });
+  if (!data) return null;
+  return (
+    <div className="card">
+      <div className="card-head"><h3>Email</h3><span className={`pill ${data.configured ? "good" : "neutral"}`}>{data.configured ? "Set up" : "Not set up"}</span></div>
+      {data.configured ? (
+        <dl className="kv"><dt>Sends from</dt><dd>{data.from}</dd><dt>Links point to</dt><dd>{data.public_url ?? "the address people use to open the app"}</dd></dl>
+      ) : (
+        <p className="hint" style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 0 }}>
+          Invites and reset links are shown on screen to copy. To email them automatically, add <code>WMS_EMAIL_API_KEY</code> (from resend.com, free)
+          and <code>WMS_EMAIL_FROM</code> in Render → Environment, then redeploy.</p>
+      )}
+      <label className="chk" style={{ margin: "6px 0 12px" }}>
+        <input type="checkbox" checked={!!auth?.daily_summary} disabled={!auth || daily.isPending} onChange={(e) => daily.mutate(e.target.checked)} />
+        Email managers and admins a daily summary (after 07:00 UTC)</label>
+      <div><button className="btn" disabled={!data.configured || test.isPending} onClick={() => test.mutate()}>Send me a test email</button></div>
     </div>
   );
 }

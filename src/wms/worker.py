@@ -19,7 +19,7 @@ from .config import get_settings
 from .db import SessionLocal, utcnow
 from .models import Forecast, SystemSetting
 from .services import demo as demo_service
-from .services import counting, forecasting, fulfillment, picking
+from .services import counting, forecasting, fulfillment, picking, summary
 
 log = logging.getLogger("wms.worker")
 
@@ -84,7 +84,8 @@ class Worker:
             self._every("backorders", 15, fulfillment.retry_backorders)
             self._every("forecast", 300, self._daily_forecast)
             self._every("cycle_counts", 600, counting.schedule_cycle_counts)  # once per day per site; idempotent
-            self._every("auto_count", 15, counting.auto_count)  # safety net: anything still open gets counted
+            self._every("auto_count", 15, counting.auto_count)
+            self._every("daily_summary", 600, summary.send_daily)  # once a day after 07:00 UTC, if email is set up  # safety net: anything still open gets counted
             if self.demo:
                 self._every("demo_orders", s.demo_order_interval_s, self.demo.generate_order)
                 self._every("demo_cameras", 20, self.demo.camera_sweep)

@@ -49,6 +49,7 @@ class ProfileIn(BaseModel):
 
 class AuthSettingsIn(BaseModel):
     allow_signup: bool | None = None
+    daily_summary: bool | None = None
 
 
 class PasswordChangeIn(BaseModel):

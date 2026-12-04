@@ -84,7 +84,7 @@ export function UsersPage() {
               onLink={() => makeLink.mutate(u)} onSignOut={() => signOut.mutate(u)}
               onToggle={() => update.mutate({ id: u.id, body: { is_active: !u.is_active } })} />}</td></tr>
         ))}{!people.length && <tr className="empty-row"><td colSpan={6}>Nobody here.</td></tr>}</tbody></table></div>
-      <p className="muted" style={{ fontSize: 12 }}>There's no email service, so invite and reset links are shown to you to send yourself (chat, text or email). Each link works once.</p>
+      <p className="muted" style={{ fontSize: 12 }}>Invite and reset links are emailed when email is set up (Settings → Email); they're always shown to you too. Each link works once.</p>
       {adding && <AddUser onClose={() => setAdding(false)} onLink={(u, l) => setLink({ user: u, link: l })} />}
       {renaming && <RenameModal user={renaming} onClose={() => setRenaming(null)} />}
       {link && <LinkModal user={link.user} link={link.link} onClose={() => setLink(null)} />}
@@ -135,8 +135,9 @@ function LinkModal({ user, link, onClose }: { user: User; link: OneTimeLink; onC
   const copy = async () => { try { await navigator.clipboard.writeText(link.url); setCopied(true); } catch { /* select manually */ } };
   return (
     <Modal title={link.kind === "invite" ? `Invite link for ${user.name}` : `Password reset link for ${user.name}`}
-      subtitle={`Send this to ${user.email}. It works once and expires ${fmtDateTime(link.expires_at)}.`} onClose={onClose} width={560}
+      subtitle={link.emailed ? `Emailed to ${user.email}. It works once and expires ${fmtDateTime(link.expires_at)}.` : `Send this to ${user.email}. It works once and expires ${fmtDateTime(link.expires_at)}.`} onClose={onClose} width={560}
       footer={<button className="btn primary" onClick={onClose}>Done</button>}>
+      {link.emailed && <div className="camera-banner" role="status">✉️ <div><b>Sent by email.</b> You can also copy the link below as a backup.</div></div>}
       <div className="link-box"><input className="input" readOnly value={link.url} onFocus={(e) => e.target.select()} aria-label="Link" />
         <button className="btn" onClick={copy}>{copied ? <><Check />Copied</> : <><Copy />Copy</>}</button></div>
       <p className="reason">{link.kind === "invite" ? "Opening it lets them choose a password and signs them in." : "Opening it lets them choose a new password; all their other sessions end."} Treat it like a password: anyone with the link can use it.</p>
