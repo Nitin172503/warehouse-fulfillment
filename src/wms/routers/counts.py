@@ -68,6 +68,8 @@ def create_count(body: CountCreateIn, user: User = Depends(require(Role.operator
     c = StockCount(warehouse_id=loc.warehouse_id, location_id=loc.id, product_id=product.id, source="manual",
                    status="open", due_date=utcnow().date(), priority_reason=f"Requested by {user.name}")
     db.add(c)
+    db.flush()
+    counting.auto_count(db)  # cameras count requested bins straight away when they're on
     db.commit()
     return count_out(_load(db, c.id), blind=True)
 
