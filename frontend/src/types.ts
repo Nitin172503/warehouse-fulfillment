@@ -96,6 +96,7 @@ export interface StockCount {
   priority_reason: string | null; due_date: string | null; recount_requested: boolean; counted: number | null;
   expected: number | null; variance: number | null; reason: string | null; note: string | null; value: number;
   counted_by: string | null; counted_at: string | null; decided_by: string | null; decided_at: string | null; decision_note: string | null;
+  camera_disagrees?: boolean;
 }
 
 export interface Accuracy { counts: number; exact: number; pct: number | null; within_2pct: number | null }

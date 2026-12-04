@@ -64,7 +64,7 @@ function ToDo({ items }: { items: StockCount[] }) {
           <button key={c.id} className="count-card" onClick={() => can("operator") && setActive(c)} disabled={!can("operator")}>
             <div className="where"><b className="mono">{c.warehouse} · {c.location}</b>{c.due_date && c.due_date < today && <span className="overdue">overdue</span>}</div>
             <div className="what"><b>{c.name}</b> <span className="mono muted">{c.sku}</span></div>
-            {c.recount_requested ? <div className="why muted">Count again: the first count didn't match</div> : <ReasonTags text={c.priority_reason} />}
+            {c.recount_requested ? <div className="why muted">Count again: the first count didn't match</div> : <ReasonTags text={c.priority_reason} camera={!!c.camera_disagrees} />}
             <span className="go">Count</span>
           </button>
         ))}
@@ -163,8 +163,11 @@ function History({ items }: { items: StockCount[] }) {
 }
 
 /** "Never counted; fast mover" → small tags, so a list of cards isn't a wall of repeated text. */
-function ReasonTags({ text }: { text: string | null }) {
-  const parts = (text ?? "").split(";").map((t) => t.trim()).filter(Boolean);
+function ReasonTags({ text, camera }: { text: string | null; camera: boolean }) {
+  // "Camera mismatch" is live: shown only while the camera's latest reading still disagrees,
+  // not because it disagreed when the bin was scheduled.
+  const parts = (text ?? "").split(";").map((t) => t.trim()).filter((t) => t && !/camera saw a different number/i.test(t));
+  if (camera) parts.unshift("a camera saw a different number");
   if (!parts.length) return null;
   const cls = (t: string) => (/camera|short pick|correction|reject/i.test(t) ? "tag hot" : /fast mover/i.test(t) ? "tag fast" : "tag");
   const label = (t: string) => t.replace(/^never counted$/i, "New bin").replace(/^last counted (\d+) d ago$/i, "$1 d since count")

@@ -255,9 +255,7 @@ def schedule_cycle_counts(db: Session, day: date | None = None, *, per_site: int
     ranked = sorted(velocity, key=lambda p: -velocity[p])
     cls = {p: ("A" if i < len(ranked) * 0.2 else "B" if i < len(ranked) * 0.5 else "C") for i, p in enumerate(ranked)}
     weight = {"A": 3.0, "B": 2.0, "C": 1.0}
-    camera_doubt = {(l, p) for l, p in db.execute(
-        select(VisionObservation.location_id, VisionObservation.product_id)
-        .where(VisionObservation.outcome == "pending", VisionObservation.created_at >= week_ago))}
+    camera_doubt = camera_disagrees(db)
     trouble_codes = {e for (e,) in db.execute(select(AuditEntry.entity_id).where(
         AuditEntry.action.in_(("pick.short", "stock.reservations_cut", "count.reject")), AuditEntry.created_at >= week_ago))}
     open_tasks = {(l, p) for l, p in db.execute(select(StockCount.location_id, StockCount.product_id)
@@ -386,3 +384,20 @@ def close_task_from_camera(db: Session, location_id: int, product_id: int, *, sy
     task.note = f"Counted by camera {camera}"
     task.status, task.counted_at = "done", utcnow()
     emit(db, "count", warehouse_id=task.warehouse_id)
+
+
+def camera_disagrees(db: Session, pairs: set[tuple[int, int]] | None = None) -> set[tuple[int, int]]:
+    """(location, product) pairs whose LATEST confident camera reading still disagrees with stock
+    (outcome "pending"). A later match or confirmed correction clears it."""
+    latest = (select(VisionObservation.location_id, VisionObservation.product_id,
+                     func.max(VisionObservation.id).label("last_id"))
+              .where(VisionObservation.outcome != "low_confidence")
+              .group_by(VisionObservation.location_id, VisionObservation.product_id).subquery())
+    q = (select(VisionObservation.location_id, VisionObservation.product_id)
+         .join(latest, VisionObservation.id == latest.c.last_id).where(VisionObservation.outcome == "pending"))
+    if pairs is not None:
+        if not pairs:
+            return set()
+        q = q.where(VisionObservation.location_id.in_({l for l, _ in pairs}))
+    found = {(l, p) for l, p in db.execute(q)}
+    return found & pairs if pairs is not None else found
