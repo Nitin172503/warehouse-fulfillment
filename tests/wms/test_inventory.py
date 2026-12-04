@@ -323,3 +323,23 @@ def test_camera_mismatch_tag_is_live(operator, db_session):
     assert vision.observe(db, stock.location, stock.product, stock.on_hand, 0.95, "cam") == "match"
     db.commit()
     assert counting.camera_disagrees(db) == set() or (stock.location_id, stock.product_id) not in counting.camera_disagrees(db)
+
+
+def test_cameras_count_bins_the_moment_they_are_scheduled(admin, operator, db_session):
+    db = db_session
+    admin.patch("/api/settings/inventory", json={"auto_count": True})
+    db.expire_all()
+    assert counting.schedule_cycle_counts(db, per_site=6) == 18
+    db.commit()
+    assert operator.get("/api/counts?status=open").json()["summary"]["open"] == 0  # nothing waits in a queue
+    assert all(t["kind"] != "count" for t in operator.get("/api/home").json()["tasks"])
+    loc = db.scalar(select(Stock).where(Stock.on_hand > 0)).location
+    r = operator.post("/api/counts", json={"location_id": loc.id, "product_id": db.scalar(select(Stock.product_id).where(Stock.location_id == loc.id))})
+    assert r.status_code == 201
+    assert operator.get("/api/counts?status=open").json()["summary"]["open"] == 0  # a requested count is done at once too
+
+
+def test_cameras_are_on_by_default_for_a_new_system():
+    from wms.services.counting import DEFAULT_SETTINGS
+
+    assert DEFAULT_SETTINGS["auto_count"] is True

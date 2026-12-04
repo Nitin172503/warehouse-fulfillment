@@ -34,6 +34,9 @@ def db_session():
     Base.metadata.create_all(database.engine)
     with database.SessionLocal() as s:
         seed(s, demo=True, orders_per_day=300)
+        # most tests are about people counting; camera tests switch it back on
+        from wms.models import SystemSetting
+        s.add(SystemSetting(key="inventory_settings", value={"auto_count": False}))
         s.commit()
     with database.SessionLocal() as s:
         yield s

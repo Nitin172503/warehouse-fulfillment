@@ -39,10 +39,10 @@ DEFAULT_SETTINGS = {
     "approval_value": 500.0,      # ...or worth more than this
     "daily_counts_per_site": 6,   # cycle counts scheduled per site per day
     "stale_count_days": 30,       # bins not counted for this long are flagged
-    "auto_count": False,          # shelf cameras work through the count list on their own
+    "auto_count": True,           # shelf cameras count bins the moment they're scheduled (admins can turn it off)
 }
 CAMERA_ACTOR = "camera:auto"
-AUTO_BATCH = 15                   # bins per camera sweep (the worker runs one sweep a minute)
+AUTO_BATCH = None                 # no limit: every open bin is counted in one sweep
 SETTINGS_KEY = "inventory_settings"
 
 
@@ -236,6 +236,8 @@ def reject(db: Session, count: StockCount, user: User, note: str | None = None) 
                          source="recount", status="open", due_date=utcnow().date(),
                          priority_reason="Recount: a manager rejected the last count")
     db.add(recount)
+    db.flush()
+    auto_count(db)  # cameras recount it straight away when they're on
     audit.record(db, "count.reject", "location", count.location.code,
                  f"{user.email} rejected the count of {count.product.sku} in {count.location.code}; recount scheduled"
                  + (f" ({note})" if note else ""), user=user)
@@ -290,6 +292,8 @@ def schedule_cycle_counts(db: Session, day: date | None = None, *, per_site: int
         audit.record(db, "count.schedule", "system", None, f"{created} cycle counts scheduled for {day.isoformat()}",
                      actor="agent:inventory")
         emit(db, "count", warehouse_id=None)
+        db.flush()
+        auto_count(db)  # with cameras on, the new bins are counted right away: nothing waits in a queue
     return created
 
 
@@ -352,13 +356,13 @@ def camera_reading(stock: Stock) -> int:
     return stock.on_hand
 
 
-def auto_count(db: Session, limit: int = AUTO_BATCH) -> int:
+def auto_count(db: Session, limit: int | None = AUTO_BATCH) -> int:
     """Let the shelf cameras count open tasks, overdue first. Matches finish the task; small
     differences correct stock; large ones wait for a manager. Returns bins counted."""
     if not get_settings(db)["auto_count"]:
         return 0
-    tasks = list(db.scalars(select(StockCount).where(StockCount.status == "open")
-                            .order_by(StockCount.due_date, StockCount.id).limit(limit)))
+    q = select(StockCount).where(StockCount.status == "open").order_by(StockCount.due_date, StockCount.id)
+    tasks = list(db.scalars(q.limit(limit) if limit else q))
     for task in tasks:
         stock = inventory.stock_row(db, task.location_id, task.product_id, lock=True)
         seen = camera_reading(stock)
