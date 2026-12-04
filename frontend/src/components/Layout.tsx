@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, BarChart3, Boxes, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Monitor, Moon, Package, ScanLine, Search, Settings, ShoppingCart, Sun, UserCog, Users, Warehouse } from "lucide-react";
+import { Activity, BarChart3, Barcode as BarcodeIcon, Boxes, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Monitor, Moon, Package, ScanLine, Search, Settings, ShoppingCart, Sun, UserCog, Users, Warehouse } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useLiveUpdates } from "../realtime";
@@ -69,6 +69,7 @@ export function Layout() {
           {link("/inventory", <Boxes />, "Inventory", dash?.kpis.low_stock)}
           {link("/counts", <ClipboardCheck />, "Stock counts", dash?.kpis.counts_open)}
           {can("operator") && link("/scan", <ScanLine />, "Scanner")}
+          {link("/labels", <BarcodeIcon />, "Labels")}
           {link("/warehouses", <Factory />, "Warehouses & robots")}
           <div className="nav-group">Planning</div>
           {link("/purchasing", <ClipboardList />, "Purchase orders", dash?.kpis.drafts)}
