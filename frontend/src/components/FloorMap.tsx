@@ -97,7 +97,7 @@ export function FloorMap({ floor, maxStock, mode = "stock", onBin, large = false
               <div className="row"><span className="k">Battery</span>{r.battery}%</div></>)}>
               <circle cx={cx} cy={cy} r={12} fill="transparent" />
               <circle cx={cx} cy={cy} r={6.5} fill={ROBOT_COLORS[i % 3]} stroke="var(--surface-1)" strokeWidth={1.5} />
-              <text x={cx} y={cy + 3} textAnchor="middle" fontSize={8} fontWeight={700} fill="#fff" pointerEvents="none">{num}</text>
+              <text x={cx} y={cy + 3} textAnchor="middle" fontSize={8} fontWeight={800} fill="#021f28" pointerEvents="none">{num}</text>
               {large && r.order && (
                 <g pointerEvents="none">
                   <rect x={cx + 8} y={cy - 16} width={r.order.length * 4.6 + 8} height={12} rx={3} fill="var(--surface-1)" stroke={ROBOT_COLORS[i % 3]} strokeWidth={1} />

@@ -25,7 +25,22 @@ from .services.inventory import StockError
 from .services.purchasing import POError
 
 log = logging.getLogger("wms")
+
+
+def app_version() -> dict:
+    """Which code is running: Render sets RENDER_GIT_COMMIT; locally we ask git; else "dev"."""
+    import os
+    import subprocess
+
+    sha = os.environ.get("RENDER_GIT_COMMIT") or os.environ.get("WMS_VERSION")
+    if not sha:
+        try:
+            sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=2).stdout.strip()
+        except Exception:  # noqa: BLE001 - no git in the container
+            sha = ""
+    return {"commit": (sha or "dev")[:7], "started_at": STARTED_AT}
 ROOT = Path(__file__).resolve().parents[2]
+STARTED_AT = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def migrate() -> None:
@@ -142,7 +157,7 @@ def create_app(settings: Settings | None = None, *, start_background: bool = Tru
     def health():
         with database.SessionLocal() as s:
             s.execute(text("select 1"))
-        return {"ok": True, "demo": settings.demo}
+        return {"ok": True, "demo": settings.demo, "version": app_version()}
 
     @app.websocket("/api/ws")
     async def ws(socket: WebSocket):

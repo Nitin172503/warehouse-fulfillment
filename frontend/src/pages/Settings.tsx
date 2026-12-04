@@ -53,7 +53,7 @@ export function SettingsPage() {
           <label className="toggle-row">
             <input type="checkbox" checked={!!data?.auto_count} disabled={!data || auto.isPending} onChange={(e) => auto.mutate(e.target.checked)} />
             <span><b>Count automatically with shelf cameras</b>
-              <span>Cameras count the scheduled bins every minute, overdue first. Matches close the task; small differences fix stock; differences above the approval limit wait for a manager. Simulated in this setup.</span></span>
+              <span>Bins are counted the moment they're scheduled, so nothing waits in a queue. Matches close the task; small differences fix stock; differences above the approval limit wait for a manager. Simulated in this setup.</span></span>
           </label>
           <div className="grid-2">
             {field("approval_units", "Approval needed above (units)", "Operators' count differences larger than this wait for a manager.")}
@@ -72,6 +72,7 @@ export function SettingsPage() {
           <p className="hint" style={{ fontSize: 12, color: "var(--text-muted)" }}>Requests can't sign in until you approve them on the Users page and pick their role.
             Sign-in pages: <code>/login</code> for everyone, <code>/admin/login</code> for administrators.</p>
         </div>
+        <VersionCard />
         <div className="card">
           <div className="card-head"><h3>Also managed by admins</h3></div>
           <div className="admin-links">
@@ -126,6 +127,23 @@ function RoleNames() {
         <button className="btn" disabled={save.isPending || ROLE_ORDER.every((r) => labels[r] === DEFAULT_ROLE_LABELS[r])}
           onClick={() => setForm({ ...DEFAULT_ROLE_LABELS })}>Use the standard names</button>
       </div>
+    </div>
+  );
+}
+
+/** Which version of the app is running, so it's easy to tell whether a deploy went live. */
+function VersionCard() {
+  const { data } = useQuery({ queryKey: ["health"], queryFn: () => api<{ ok: boolean; demo: boolean; version: { commit: string; started_at: string } }>("/api/health") });
+  if (!data) return null;
+  const started = new Date(data.version.started_at);
+  return (
+    <div className="card version-card">
+      <div className="card-head"><h3>Version</h3><span className={`pill ${data.ok ? "good" : "critical"}`}>{data.ok ? "Running" : "Problem"}</span></div>
+      <dl className="kv">
+        <dt>Code</dt><dd><a href={`https://github.com/Nitin172503/warehouse-fulfillment/commit/${data.version.commit}`} target="_blank" rel="noreferrer" className="mono">{data.version.commit}</a></dd>
+        <dt>Running since</dt><dd>{started.toLocaleString()}</dd>
+        <dt>Mode</dt><dd>{data.demo ? "Demo" : "Live"}</dd>
+      </dl>
     </div>
   );
 }
