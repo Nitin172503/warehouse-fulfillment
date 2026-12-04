@@ -18,7 +18,7 @@ from sqlalchemy import text
 from . import db as database
 from .config import Settings, get_settings
 from .realtime import hub
-from .routers import auth, counts, insights, inventory, orders, planning, warehouses, workspace
+from .routers import auth, counts, insights, inventory, orders, planning, reports, warehouses, workspace
 from .security import websocket_user
 from .services.fulfillment import OrderError
 from .services.inventory import StockError
@@ -144,7 +144,7 @@ def create_app(settings: Settings | None = None, *, start_background: bool = Tru
     app = FastAPI(title="Warehouse Management System", version="0.3.0", lifespan=lifespan,
                   docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
 
-    for r in (auth, orders, inventory, counts, warehouses, planning, insights, workspace):
+    for r in (auth, orders, inventory, counts, warehouses, planning, insights, workspace, reports):
         app.include_router(r.router)
 
     @app.exception_handler(OrderError)

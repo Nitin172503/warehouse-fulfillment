@@ -513,3 +513,16 @@ h1, h2, h3, .kpi .value, .brand { font-weight: 700; letter-spacing: -0.015em; }
 :root[data-theme="dark"] .card, :root:not([data-theme="light"]) .card { border-color: var(--border); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .nav a.active { box-shadow: inset 3px 0 0 var(--accent); } }
 :root[data-theme="dark"] .nav a.active { box-shadow: inset 3px 0 0 var(--accent); }
+
+/* --- reports ----------------------------------------------------------------------------------- */
+.hbar { display: inline-block; width: 70%; height: 8px; border-radius: 4px; background: var(--surface-3); vertical-align: middle; overflow: hidden; }
+.hbar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+@media print {
+  @page { margin: 14mm; }
+  :root { color-scheme: light; --bg: #fff; --surface-1: #fff; --surface-2: #f4f8f8; --surface-3: #e3eeec; --border: #cfe3e0; --text-primary: #021f28; --text-secondary: #2f5560; --text-muted: #4b6f77; --accent: #0b8f8a; --series-1: #0b8f8a; --series-3: #0aa57f; }
+  body { background: #fff; }
+  .side, .topbar, .bottom-nav, .no-print, .toasts, .palette, .scrim { display: none !important; }
+  .app { display: block; } .main { padding: 0; max-width: none; }
+  .card, .kpi { break-inside: avoid; box-shadow: none; }
+  .cols { grid-template-columns: 1fr 1fr; }
+}
