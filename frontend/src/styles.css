@@ -569,8 +569,26 @@ h1, h2, h3, .kpi .value, .brand { font-weight: 700; letter-spacing: -0.015em; }
 .bell-dot { background: var(--accent-2); }
 .wcard.critical, .task.critical { border-top-color: var(--accent-2); border-left-color: var(--accent-2); }
 /* Montserrat is wider: give the sidebar a little more room and keep labels on one line */
-.app { grid-template-columns: 252px minmax(0, 1fr); }
+@media (min-width: 861px) { .app { grid-template-columns: 252px minmax(0, 1fr); } .side .note-panel { left: 260px; } }
 .brand { font-size: 14px; } .brand small { white-space: nowrap; }
 .nav a span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.side .note-panel { left: 260px; }
 .brand small { white-space: normal; } .brand small .demo-badge { display: inline-block; margin-top: 3px; }
+
+/* Integrations page */
+.integrations { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; align-items: start; }
+.integration { display: grid; gap: 10px; }
+.integration.attention { border-color: var(--warning); }
+.integration header { display: flex; align-items: center; gap: 10px; }
+.integration header h3 { margin: 0; font-size: 15px; flex: 1; min-width: 0; }
+.integration-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); flex: none; }
+.integration-icon svg { width: 18px; height: 18px; }
+.integration.off .integration-icon, .integration.not_set_up .integration-icon { background: var(--surface-3); color: var(--text-muted); }
+.integration-what { margin: 0; font-size: 13px; color: var(--text-secondary); }
+.integration-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; margin: 0; }
+.integration-stats div { background: var(--surface-2); border-radius: 8px; padding: 6px 9px; min-width: 0; }
+.integration-stats dt { font-size: 11px; color: var(--text-muted); }
+.integration-stats dd { margin: 0; font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.integration-note { margin: 0; font-size: 12px; color: var(--text-secondary); border-left: 3px solid var(--accent-2); padding-left: 8px; }
+.integration footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.integration footer .btn svg { width: 13px; height: 13px; }
+.integration-run { margin-left: auto; font-size: 11px; color: var(--text-muted); }

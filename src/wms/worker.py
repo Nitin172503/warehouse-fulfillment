@@ -23,6 +23,10 @@ from .services import counting, forecasting, fulfillment, picking, summary
 
 log = logging.getLogger("wms.worker")
 
+# When each background job last ran in this process, and whether it worked. The Integrations
+# page reads it; empty when the worker runs as its own process (WMS_RUN_WORKER=0 here).
+HEARTBEATS: dict[str, dict] = {}
+
 
 class Worker:
     def __init__(self) -> None:
@@ -50,8 +54,10 @@ class Worker:
         try:
             fn(db)
             db.commit()
+            HEARTBEATS[name] = {"at": utcnow(), "ok": True}
         except Exception:  # noqa: BLE001 - one failing task must not stop the others
             db.rollback()
+            HEARTBEATS[name] = {"at": utcnow(), "ok": False}
             log.exception("worker task %s failed", name)
         finally:
             db.close()

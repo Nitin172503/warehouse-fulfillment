@@ -17,6 +17,7 @@ import { ProductDetailPage } from "./pages/ProductDetail";
 import { PurchasingPage } from "./pages/Purchasing";
 import { LabelsPage } from "./pages/Labels";
 import { ReportsPage } from "./pages/Reports";
+import { IntegrationsPage } from "./pages/Integrations";
 import { ScanPage } from "./pages/Scan";
 import { SettingsPage } from "./pages/Settings";
 import { UsersPage } from "./pages/Users";
@@ -67,6 +68,7 @@ export function App() {
         <Route path="products" element={<ProductsPage />} />
         <Route path="activity" element={<ActivityPage />} />
         <Route path="reports" element={<ReportsPage />} />
+        {can("manager") && <Route path="integrations" element={<IntegrationsPage />} />}
         <Route path="account" element={<AccountPage />} />
         {can("admin") && <Route path="users" element={<UsersPage />} />}
         {can("admin") && <Route path="settings" element={<SettingsPage />} />}

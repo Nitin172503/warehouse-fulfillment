@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, BarChart3, Barcode as BarcodeIcon, Boxes, Contact, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Monitor, Moon, Package, ScanLine, Search, Settings, ShoppingCart, Sun, UserCog, Users, Warehouse } from "lucide-react";
+import { Activity, BarChart3, Barcode as BarcodeIcon, Boxes, Contact, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Plug, Monitor, Moon, Package, ScanLine, Search, Settings, ShoppingCart, Sun, UserCog, Users, Warehouse } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useLiveUpdates } from "../realtime";
@@ -78,6 +78,7 @@ export function Layout() {
           {link("/products", <Package />, "Products")}
           <div className="nav-group">Oversight</div>
           {link("/reports", <BarChart3 />, "Reports")}
+          {can("manager") && link("/integrations", <Plug />, "Integrations")}
           {link("/activity", <Activity />, "Activity log")}
           {can("admin") && link("/users", <Users />, "Users", dash?.kpis.people_waiting)}
           {can("admin") && link("/settings", <Settings />, "Settings")}
