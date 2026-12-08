@@ -32,12 +32,12 @@ def send(to: str | list[str], subject: str, text: str, *, button: tuple[str, str
     body_html = "".join(f"<p>{html.escape(p)}</p>" for p in text.split("\n\n"))
     if button:
         label, url = button
-        body_html += (f'<p><a href="{html.escape(url)}" style="display:inline-block;background:#01ffc3;color:#021f28;'
+        body_html += (f'<p><a href="{html.escape(url)}" style="display:inline-block;background:#3cf2c4;color:#0a0a0b;'
                       f'padding:10px 18px;border-radius:8px;font-weight:700;text-decoration:none">{html.escape(label)}</a></p>'
-                      f'<p style="color:#4b6f77;font-size:12px">Or open: {html.escape(url)}</p>')
+                      f'<p style="color:#66665f;font-size:12px">Or open: {html.escape(url)}</p>')
         text += f"\n\n{label}: {url}"
-    page = (f'<div style="font-family:Montserrat,Arial,sans-serif;color:#021f28;max-width:560px">'
-            f'<p style="font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#0b8f8a;font-size:12px">'
+    page = (f'<div style="font-family:Montserrat,Arial,sans-serif;color:#0a0a0b;max-width:560px">'
+            f'<p style="font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#8e1b3f;font-size:12px">'
             f'Warehouse Control</p>{body_html}</div>')
     payload = json.dumps({"from": s.email_from, "to": recipients, "subject": subject, "html": page, "text": text}).encode()
     req = urllib.request.Request(API, data=payload, method="POST", headers={
