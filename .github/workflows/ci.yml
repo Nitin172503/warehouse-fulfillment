@@ -5,7 +5,7 @@ on:
     branches: [main, "feat/**"]
   pull_request:
   # Run by hand (Actions → CI → Run workflow, or `gh workflow run ci.yml --ref main`) when GitHub
-  # misses a push or pull-request event. On main, a manual run also deploys after the checks pass.
+  # misses a push or pull-request event. Render deploys main by itself once the checks pass.
   workflow_dispatch:
 
 jobs:
