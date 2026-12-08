@@ -8,7 +8,10 @@ services:
     plan: free
     region: ohio  # same area as the Neon database (aws-us-east-2), so every query stays short
     healthCheckPath: /api/health
-    autoDeploy: true
+    # Render deploys every commit to main by itself once all GitHub checks on it have passed
+    # (tests, build, Docker smoke test). No deploy hook or secret needed. This also switches
+    # auto-deploy back on if a manual "deploy a specific commit" turned it off.
+    autoDeployTrigger: checksPass
     envVars:
       - key: WMS_DATABASE_URL
         sync: false
