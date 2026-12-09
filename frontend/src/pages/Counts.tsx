@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, Check, ClipboardCheck, Target, TrendingDown, X } from "lucide-react";
+import { CalendarPlus, Check, ClipboardCheck, Rows3, Target, TrendingDown, X } from "lucide-react";
 import { api, post } from "../api";
 import { useAuth } from "../auth";
 import { useToast } from "../components/Toasts";
 import { CountStatusPill, ReasonPicker, invalidateStock, reasonLabel } from "../components/inventory";
 import { ErrorBox, Kpi, Modal, PageHead, Segmented, Spinner } from "../components/ui";
 import { fmtDateTime, fmtDay, fmtInt, fmtMoney, timeAgo } from "../format";
-import type { Accuracy, StockCount } from "../types";
+import type { Accuracy, StockCount, Warehouse } from "../types";
 
 type Tab = "todo" | "approvals" | "history";
 interface CountList { items: StockCount[]; summary: { open: number; awaiting_approval: number; done_today: number; overdue: number }; accuracy: Accuracy }
@@ -26,14 +26,17 @@ export function CountsPage() {
     onSuccess: (r) => { invalidateStock(qc); toast(r.scheduled ? "good" : "info", r.scheduled ? `${r.scheduled} counts scheduled` : "Today's counts are already scheduled"); },
     onError: (e: Error) => toast("critical", "Couldn't schedule counts", e.message),
   });
+  const [aisleOpen, setAisleOpen] = useState(false);
   const s = data?.summary, acc = data?.accuracy;
   return (
     <>
       <PageHead title="Stock counts" subtitle="Count a few bins every day instead of shutting down for a yearly stock-take."
         actions={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Link className="btn" to="/shrink"><TrendingDown />Shrink report</Link>
+          {can("manager") && <button className="btn" onClick={() => setAisleOpen(true)}><Rows3 />Count an aisle</button>}
           {can("manager") && <button className="btn" onClick={() => schedule.mutate()} disabled={schedule.isPending}><CalendarPlus />Schedule today's counts</button>}
         </div>} />
+      {aisleOpen && <AisleCount onClose={() => setAisleOpen(false)} />}
       <div className="kpis">
         <Kpi icon={<ClipboardCheck />} label="To count" value={fmtInt(s?.open)} sub={s?.overdue ? `${s.overdue} overdue` : "nothing overdue"} />
         <Kpi icon={<Check />} label="Counted today" value={fmtInt(s?.done_today)} />
@@ -148,7 +151,7 @@ function Approvals({ items }: { items: StockCount[] }) {
 
 function History({ items }: { items: StockCount[] }) {
   if (!items.length) return <div className="card empty-state"><h3>No counts yet</h3></div>;
-  const SRC: Record<string, string> = { cycle: "Cycle count", manual: "Manual", import: "CSV import", recount: "Recount" };
+  const SRC: Record<string, string> = { cycle: "Cycle count", manual: "Manual", import: "CSV import", recount: "Recount", aisle: "Aisle count" };
   return (
     <div className="table-wrap"><table>
       <thead><tr><th>When</th><th>Site · bin</th><th>Product</th><th className="r">System</th><th className="r">Counted</th><th>Result</th><th>Reason</th><th>Type</th><th>By</th></tr></thead>
@@ -189,5 +192,56 @@ function CameraBanner() {
       <span aria-hidden="true">📷</span>
       <div><b>Shelf cameras are counting automatically.</b> Bins are counted the moment they're scheduled, so this list stays empty. You only need to act on <b>Approvals</b> (large differences){can("admin") ? <>. Turn it off in <Link to="/settings">Settings</Link>.</> : "."}</div>
     </div>
+  );
+}
+
+interface Aisle { aisle: string; bins: number; slots: number; units: number; open: number; oldest_days: number | null; never_counted: number }
+
+/** Put every stocked bin in one or more aisles on today's list, e.g. after a messy week or before an audit. */
+function AisleCount({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const { data: whs } = useQuery({ queryKey: ["warehouses"], queryFn: () => api<Warehouse[]>("/api/warehouses") });
+  const [site, setSite] = useState<number | null>(null);
+  const wid = site ?? whs?.[0]?.id ?? null;
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const { data } = useQuery({ queryKey: ["counts", "aisles", wid], enabled: wid != null,
+    queryFn: () => api<{ warehouse: string; aisles: Aisle[] }>(`/api/counts/aisles?warehouse_id=${wid}`) });
+  const chosen = data?.aisles.filter((a) => picked.has(a.aisle)) ?? [];
+  const toAdd = chosen.reduce((n, a) => n + a.slots - a.open, 0);
+  const toggle = (a: string) => setPicked((p) => { const n = new Set(p); if (n.has(a)) n.delete(a); else n.add(a); return n; });
+  const go = useMutation({
+    mutationFn: () => post<{ created: number; already_open: number; aisles: string[]; counted_by_camera: number }>("/api/counts/aisle", { warehouse_id: wid, aisles: [...picked] }),
+    onSuccess: (r) => {
+      invalidateStock(qc);
+      qc.invalidateQueries({ queryKey: ["counts"] });
+      const where = `${data?.warehouse} aisle${r.aisles.length > 1 ? "s" : ""} ${r.aisles.join(", ")}`;
+      toast("good", r.counted_by_camera ? `Shelf cameras counted ${r.counted_by_camera} bins in ${where}` : `${r.created} bins in ${where} added to today's counts`,
+        r.already_open ? `${r.already_open} were already on the list` : undefined);
+      onClose();
+    },
+    onError: (e: Error) => toast("critical", "Couldn't add the aisle", e.message),
+  });
+  return (
+    <Modal title="Count an aisle" subtitle="Every stocked bin in the aisles you pick goes on today's count list." onClose={onClose} width={520}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn primary" disabled={!picked.size || go.isPending} onClick={() => go.mutate()}>
+          {picked.size ? `Count ${fmtInt(toAdd)} bin${toAdd === 1 ? "" : "s"}` : "Pick an aisle"}</button></>}>
+      <div className="field"><label htmlFor="ac-site">Warehouse</label>
+        <select id="ac-site" className="input" value={wid ?? ""} onChange={(e) => { setSite(Number(e.target.value)); setPicked(new Set()); }}>
+          {whs?.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}
+        </select></div>
+      {!data ? <Spinner /> : <div className="pick-list" role="group" aria-label="Aisles">
+        {data.aisles.map((a) => (
+          <label key={a.aisle} className="pick-row" style={{ cursor: "pointer", borderColor: picked.has(a.aisle) ? "var(--accent)" : undefined }}>
+            <input type="checkbox" checked={picked.has(a.aisle)} onChange={() => toggle(a.aisle)} />
+            <span><b>Aisle {a.aisle}</b> <span className="muted">· {fmtInt(a.slots)} stocked bins, {fmtInt(a.units)} units</span>
+              {a.open > 0 && <span className="muted"> · {a.open} already waiting</span>}</span>
+            <span className="muted nowrap" style={{ fontSize: 12 }}>{a.never_counted ? `${a.never_counted} of ${a.bins} bins never counted` : a.oldest_days != null ? `oldest count ${a.oldest_days} d` : ""}</span>
+          </label>
+        ))}
+      </div>}
+      <p className="hint" style={{ marginBottom: 0 }}>Counts are blind and follow the usual rules: differences need a reason, and large ones wait for a manager. With shelf cameras on, the bins are counted straight away.</p>
+    </Modal>
   );
 }

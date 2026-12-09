@@ -99,7 +99,7 @@ export interface LocationRow { id: number; code: string; capacity: number | null
 export type CountStatus = "open" | "awaiting_approval" | "done" | "rejected" | "skipped";
 export interface StockCount {
   id: number; created_at: string; warehouse_id: number; warehouse: string; location_id: number; location: string;
-  product_id: number; sku: string; name: string; source: "cycle" | "manual" | "import" | "recount"; status: CountStatus;
+  product_id: number; sku: string; name: string; source: "cycle" | "manual" | "import" | "recount" | "aisle"; status: CountStatus;
   priority_reason: string | null; due_date: string | null; recount_requested: boolean; counted: number | null;
   expected: number | null; variance: number | null; reason: string | null; note: string | null; value: number;
   counted_by: string | null; counted_at: string | null; decided_by: string | null; decided_at: string | null; decision_note: string | null;

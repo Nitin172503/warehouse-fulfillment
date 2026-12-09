@@ -172,6 +172,11 @@ class CountCreateIn(BaseModel):
     product_id: int
 
 
+class AisleCountIn(BaseModel):
+    warehouse_id: int
+    aisles: list[str] = Field(min_length=1, max_length=26)
+
+
 class CountSubmitIn(BaseModel):
     counted: int = Field(ge=0)
     reason: str | None = Field(default=None, max_length=20)

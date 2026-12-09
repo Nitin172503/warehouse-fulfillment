@@ -13,6 +13,7 @@ Rules
 
 from __future__ import annotations
 
+import itertools
 from datetime import date, timedelta
 
 from sqlalchemy import func, select
@@ -405,3 +406,69 @@ def camera_disagrees(db: Session, pairs: set[tuple[int, int]] | None = None) -> 
         q = q.where(VisionObservation.location_id.in_({l for l, _ in pairs}))
     found = {(l, p) for l, p in db.execute(q)}
     return found & pairs if pairs is not None else found
+
+
+# --- whole-aisle counts ----------------------------------------------------------------------
+def aisle_of(code: str) -> str:
+    """Bin codes are <aisle letter><side>-<position>, e.g. D1-06 is aisle D."""
+    letters = "".join(itertools.takewhile(str.isalpha, code))
+    return letters or code.split("-")[0]
+
+
+def aisles(db: Session, warehouse: Warehouse) -> list[dict]:
+    """Each aisle of a site: bins, product slots to count, the oldest count, and open tasks."""
+    now = utcnow()
+    open_pairs = {(l, p) for l, p in db.execute(select(StockCount.location_id, StockCount.product_id).where(
+        StockCount.warehouse_id == warehouse.id, StockCount.status.in_(("open", "awaiting_approval"))))}
+    out: dict[str, dict] = {}
+    for loc in db.scalars(select(Location).where(Location.warehouse_id == warehouse.id).order_by(Location.code)):
+        a = out.setdefault(aisle_of(loc.code), {"aisle": aisle_of(loc.code), "bins": 0, "slots": 0, "units": 0,
+                                                "open": 0, "oldest_days": None, "never_counted": 0})
+        a["bins"] += 1
+        if loc.last_counted_at is None:
+            a["never_counted"] += 1
+        else:
+            age = (now - loc.last_counted_at).days
+            a["oldest_days"] = max(a["oldest_days"] or 0, age)
+    for stock, loc in db.execute(select(Stock, Location).join(Location, Stock.location_id == Location.id).where(
+            Location.warehouse_id == warehouse.id, (Stock.on_hand > 0) | (Stock.reserved > 0))):
+        a = out[aisle_of(loc.code)]
+        a["slots"] += 1
+        a["units"] += stock.on_hand
+        a["open"] += (loc.id, stock.product_id) in open_pairs
+    return list(out.values())
+
+
+def schedule_aisles(db: Session, warehouse: Warehouse, wanted: list[str], *, user: User | None) -> dict:
+    """Add every stocked bin in the chosen aisles to today's count list (wall-to-wall count of an area).
+    Bins already waiting to be counted aren't added twice."""
+    wanted = sorted({a.strip().upper() for a in wanted if a.strip()})
+    known = {a["aisle"] for a in aisles(db, warehouse)}
+    unknown = [a for a in wanted if a not in known]
+    if unknown or not wanted:
+        raise inventory.StockError(f"{warehouse.code} has no aisle {', '.join(unknown)}" if unknown else "choose at least one aisle")
+    open_pairs = {(l, p) for l, p in db.execute(select(StockCount.location_id, StockCount.product_id).where(
+        StockCount.status.in_(("open", "awaiting_approval"))))}
+    who = user.name if user else "the system"
+    created, skipped, today = 0, 0, utcnow().date()
+    for stock, loc in db.execute(select(Stock, Location).join(Location, Stock.location_id == Location.id).where(
+            Location.warehouse_id == warehouse.id, (Stock.on_hand > 0) | (Stock.reserved > 0))
+            .order_by(Location.code, Stock.product_id)):
+        if aisle_of(loc.code) not in wanted:
+            continue
+        if (loc.id, stock.product_id) in open_pairs:
+            skipped += 1
+            continue
+        db.add(StockCount(warehouse_id=warehouse.id, location_id=loc.id, product_id=stock.product_id, source="aisle",
+                          status="open", due_date=today,
+                          priority_reason=f"Aisle {aisle_of(loc.code)} count requested by {who}"[:120]))
+        created += 1
+    label = ", ".join(wanted)
+    audit.record(db, "count.aisle", "warehouse", warehouse.code,
+                 f"{created} bins in {warehouse.code} aisle{'s' if len(wanted) > 1 else ''} {label} added to today's counts"
+                 + (f" ({skipped} were already waiting)" if skipped else ""), user=user, actor=None if user else "system",
+                 aisles=wanted, created=created, skipped=skipped)
+    db.flush()
+    counted = auto_count(db) if created else 0  # cameras count them straight away when they're on
+    emit(db, "count", warehouse_id=warehouse.id)
+    return {"created": created, "already_open": skipped, "aisles": wanted, "counted_by_camera": counted}
