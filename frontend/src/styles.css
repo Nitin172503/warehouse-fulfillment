@@ -611,3 +611,8 @@ h1, h2, h3, .kpi .value, .brand { font-weight: 700; letter-spacing: -0.015em; }
 .pick-row { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; text-align: left; padding: 9px 12px;
   border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); color: var(--text-primary); cursor: pointer; font: inherit; }
 .pick-row:hover, .pick-row:focus-visible { border-color: var(--accent); background: var(--surface-2); }
+
+/* backup page status line */
+.notice { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); margin: 0 0 12px; }
+.notice.good { background: var(--good-soft); }
+.notice.warning { background: var(--warning-soft); }
