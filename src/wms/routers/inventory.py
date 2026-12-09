@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..db import get_db, utcnow
 from ..models import (Allocation, Location, Order, POLine, Product, PurchaseOrder, Role, Stock, StockCount,
-                      StockMovement, User, Warehouse)
+                      StockLot, StockMovement, User, Warehouse)
 from ..schemas import AdjustIn, ImportIn, LocationUpdateIn, ProductIn, ProductUpdateIn, TransferIn, iso
 from ..security import current_user, require
 from ..services import counting, forecasting, inventory
@@ -25,7 +25,7 @@ router = APIRouter(prefix="/api", tags=["inventory & products"])
 
 def product_out(p: Product) -> dict:
     return {"id": p.id, "sku": p.sku, "name": p.name, "unit_cost": p.unit_cost, "lead_time_days": p.lead_time_days,
-            "service_level": p.service_level, "is_active": p.is_active}
+            "service_level": p.service_level, "is_active": p.is_active, "track_expiry": p.track_expiry}
 
 
 def count_out(c: StockCount, *, blind: bool = False) -> dict:
@@ -298,10 +298,11 @@ def transfer(body: TransferIn, user: User = Depends(require(Role.operator)), db:
 def _movements(db: Session, *, product_id: int | None = None, warehouse_id: int | None = None, kind: str | None = None,
                actor: str | None = None, reason: str | None = None, q: str | None = None, since: datetime | None = None,
                until: datetime | None = None, before_id: int | None = None, limit: int = 100) -> list[dict]:
-    query = (select(StockMovement, Location.code, Product.sku, Product.name, Warehouse.code)
+    query = (select(StockMovement, Location.code, Product.sku, Product.name, Warehouse.code, StockLot.lot_code, StockLot.expiry_date)
              .join(Location, StockMovement.location_id == Location.id)
              .join(Product, StockMovement.product_id == Product.id)
-             .join(Warehouse, StockMovement.warehouse_id == Warehouse.id))
+             .join(Warehouse, StockMovement.warehouse_id == Warehouse.id)
+             .outerjoin(StockLot, StockMovement.lot_id == StockLot.id))
     if product_id:
         query = query.where(StockMovement.product_id == product_id)
     if warehouse_id:
@@ -315,7 +316,7 @@ def _movements(db: Session, *, product_id: int | None = None, warehouse_id: int 
     if q:
         like = f"%{q}%"
         query = query.where(or_(Product.sku.ilike(like), Product.name.ilike(like), Location.code.ilike(like),
-                                StockMovement.reference.ilike(like), StockMovement.note.ilike(like)))
+                                StockMovement.reference.ilike(like), StockMovement.note.ilike(like), StockLot.lot_code.ilike(like)))
     if since:
         query = query.where(StockMovement.created_at >= since)
     if until:
@@ -324,8 +325,8 @@ def _movements(db: Session, *, product_id: int | None = None, warehouse_id: int 
         query = query.where(StockMovement.id < before_id)
     return [{"id": m.id, "created_at": iso(m.created_at), "warehouse": wcode, "location": lcode, "product_id": m.product_id,
              "sku": sku, "name": name, "delta": m.delta, "kind": m.kind, "reason": m.reason, "reference": m.reference,
-             "note": m.note, "actor": m.actor}
-            for m, lcode, sku, name, wcode in db.execute(query.order_by(StockMovement.id.desc()).limit(limit))]
+             "note": m.note, "actor": m.actor, "lot": lot, "expiry_date": expiry.isoformat() if expiry else None}
+            for m, lcode, sku, name, wcode, lot, expiry in db.execute(query.order_by(StockMovement.id.desc()).limit(limit))]
 
 
 @router.get("/inventory/movements")

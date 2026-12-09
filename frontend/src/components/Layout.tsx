@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { Spinner } from "./ui";
 import { useInstall } from "../pwa";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, AppWindow, BarChart3, DatabaseBackup, Barcode as BarcodeIcon, Boxes, Contact, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Plug, Monitor, Moon, Package, PackageOpen, ScanLine, Undo2, Search, Settings, ShoppingCart, Sun, TrendingDown, UserCog, Users, Warehouse } from "lucide-react";
+import { Activity, AppWindow, BarChart3, CalendarClock, DatabaseBackup, Barcode as BarcodeIcon, Boxes, Contact, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Plug, Monitor, Moon, Package, PackageOpen, ScanLine, Undo2, Search, Settings, ShoppingCart, Sun, TrendingDown, UserCog, Users, Warehouse } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useLiveUpdates } from "../realtime";
@@ -73,6 +73,7 @@ export function Layout() {
           {link("/receiving", <PackageOpen />, "Receiving")}
           {link("/returns", <Undo2 />, "Returns")}
           {link("/counts", <ClipboardCheck />, "Stock counts", dash?.kpis.counts_open)}
+          {link("/expiry", <CalendarClock />, "Expiry dates")}
           {can("operator") && link("/scan", <ScanLine />, "Scanner")}
           {link("/labels", <BarcodeIcon />, "Labels")}
           {link("/warehouses", <Factory />, "Warehouses & robots")}

@@ -11,7 +11,7 @@ import enum
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, true, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, true, false, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base, utcnow
@@ -114,6 +114,7 @@ class Product(Base):
     unit_cost: Mapped[float] = mapped_column(Float, default=0.0)
     lead_time_days: Mapped[int] = mapped_column(Integer, default=3)
     service_level: Mapped[float] = mapped_column(Float, default=0.95, server_default="0.95")  # target chance of not running out
+    track_expiry: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # lots with expiry dates
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -149,6 +150,29 @@ class StockMovement(Base):
     note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     actor: Mapped[str] = mapped_column(String(60))
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    lot_id: Mapped[int | None] = mapped_column(ForeignKey("stock_lots.id", ondelete="SET NULL"), nullable=True, index=True)
+
+
+class StockLot(Base):
+    """Part of one bin's stock that came from one batch, with its expiry date.
+
+    Only products with `track_expiry` get lots. The lots in a bin never add up to more than the
+    bin's on-hand; any difference is stock without a known lot (from before tracking started,
+    or found by a count). Empty lots are kept so the ledger can still say where a lot went.
+    """
+
+    __tablename__ = "stock_lots"
+    __table_args__ = (UniqueConstraint("location_id", "product_id", "lot_code"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    location_id: Mapped[int] = mapped_column(ForeignKey("locations.id", ondelete="CASCADE"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    lot_code: Mapped[str] = mapped_column(String(40))
+    expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    qty: Mapped[int] = mapped_column(Integer, default=0)
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    location: Mapped[Location] = relationship()
+    product: Mapped[Product] = relationship()
 
 
 class Customer(Base):

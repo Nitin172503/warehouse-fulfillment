@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCheck, PackageCheck, PackageOpen, Truck } from "lucide-react";
@@ -6,7 +6,7 @@ import { api, post } from "../api";
 import { useAuth } from "../auth";
 import { useToast } from "../components/Toasts";
 import { Drawer, ErrorBox, PageHead, Pill, QtyInput, Segmented } from "../components/ui";
-import { fmtDateTime, fmtInt, timeAgo } from "../format";
+import { fmtDateTime, fmtDay, fmtInt, timeAgo } from "../format";
 import type { LocationRow, PurchaseOrder, PutAway } from "../types";
 
 const today = () => new Date().toLocaleDateString("en-CA");  // YYYY-MM-DD in local time
@@ -83,6 +83,10 @@ function ReceiveDrawer({ po, onClose }: { po: PurchaseOrder; onClose: () => void
   const [where, setWhere] = useState<"auto" | "bin">("auto");
   const [bin, setBin] = useState<number | null>(null);
   const [done, setDone] = useState<PutAway[] | null>(null);
+  const [lots, setLots] = useState<Record<number, { lot_code: string; expiry_date: string }>>({});
+  const setLot = (id: number, k: "lot_code" | "expiry_date", v: string) => setLots({ ...lots, [id]: { ...{ lot_code: "", expiry_date: "" }, ...lots[id], [k]: v } });
+  const minDate = new Date().toISOString().slice(0, 10);
+  const missingDate = po.lines.some((l) => l.track_expiry && (good[l.id] ?? 0) > 0 && !lots[l.id]?.expiry_date);
   const { data: bins } = useQuery({ enabled: where === "bin", queryKey: ["locations", po.warehouse_id], queryFn: () => api<LocationRow[]>(`/api/locations?warehouse_id=${po.warehouse_id}`) });
   const binId = bin ?? bins?.[0]?.id;
   const goodTotal = po.lines.reduce((n, l) => n + (good[l.id] ?? 0), 0);
@@ -91,7 +95,8 @@ function ReceiveDrawer({ po, onClose }: { po: PurchaseOrder; onClose: () => void
 
   const receive = useMutation({
     mutationFn: () => post<PurchaseOrder & { received_now: number; damaged_now: number; put_away: PutAway[] }>(`/api/purchase-orders/${po.id}/receive`,
-      { lines: good, damaged: bad, location_id: where === "bin" ? binId : null }),
+      { lines: good, damaged: bad, location_id: where === "bin" ? binId : null,
+        lots: Object.fromEntries(Object.entries(lots).filter(([, v]) => v.expiry_date).map(([k, v]) => [k, { lot_code: v.lot_code || null, expiry_date: v.expiry_date }])) }),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["purchase-orders"] });
       toast("good", `${r.received_now} units received on ${po.number}`,
@@ -112,7 +117,9 @@ function ReceiveDrawer({ po, onClose }: { po: PurchaseOrder; onClose: () => void
       footer={<button className="btn primary" onClick={onClose}><CheckCheck />Done</button>}>
       <p className="secondary">Put the good stock on these shelves:</p>
       <table><thead><tr><th>Product</th><th>Bin</th><th className="r">Units</th></tr></thead>
-        <tbody>{done.length ? done.map((p, i) => <tr key={i}><td>{p.name} <span className="mono muted">{p.sku}</span></td><td className="mono">{p.location}</td><td className="r">{fmtInt(p.qty)}</td></tr>)
+        <tbody>{done.length ? done.map((p, i) => <tr key={i}><td>{p.name} <span className="mono muted">{p.sku}</span>
+          {p.lot && <div className="muted" style={{ fontSize: 12 }}>Lot <span className="mono">{p.lot}</span>{p.expiry && ` · expires ${fmtDay(p.expiry)}`}</div>}</td>
+          <td className="mono">{p.location}</td><td className="r">{fmtInt(p.qty)}</td></tr>)
           : <tr className="empty-row"><td colSpan={3}>Nothing to put away: everything was damaged.</td></tr>}</tbody></table>
     </Drawer>
   );
@@ -120,7 +127,8 @@ function ReceiveDrawer({ po, onClose }: { po: PurchaseOrder; onClose: () => void
   return (
     <Drawer title={po.number} badge={<Due date={po.expected_date} />} onClose={onClose}
       footer={<>
-        {can("operator") && <button className="btn primary" disabled={receive.isPending || total === 0 || (where === "bin" && !binId)} onClick={() => receive.mutate()}><PackageOpen />{goodTotal ? `Receive ${fmtInt(goodTotal)} units` : "Record damage"}{goodTotal && badTotal ? ` · ${fmtInt(badTotal)} damaged` : ""}</button>}
+        {can("operator") && <button className="btn primary" disabled={receive.isPending || total === 0 || (where === "bin" && !binId) || missingDate}
+          title={missingDate ? "Enter the expiry date for every product that tracks expiry" : undefined} onClick={() => receive.mutate()}><PackageOpen />{goodTotal ? `Receive ${fmtInt(goodTotal)} units` : "Record damage"}{goodTotal && badTotal ? ` · ${fmtInt(badTotal)} damaged` : ""}</button>}
         {can("manager") && anyArrived && <button className="btn" disabled={closeShort.isPending}
           onClick={() => confirm(`Close ${po.number} short? The ${fmtInt(outstanding(po))} units still expected will be written off as never arriving.`) && closeShort.mutate()}>Close short</button>}
       </>}>
@@ -133,12 +141,17 @@ function ReceiveDrawer({ po, onClose }: { po: PurchaseOrder; onClose: () => void
       <table className="receive-table"><thead><tr><th>Product</th><th className="r">Expected</th><th className="r">Good</th><th className="r">Damaged</th></tr></thead>
         <tbody>{po.lines.map((l) => {
           const max = left(l);
-          return (
-            <tr key={l.id}><td>{l.name} <span className="mono muted">{l.sku}</span>{(l.received_qty > 0 || l.damaged_qty > 0) && <div className="muted" style={{ fontSize: 12 }}>{l.received_qty} stocked{l.damaged_qty ? `, ${l.damaged_qty} damaged` : ""} so far</div>}</td>
+          return (<Fragment key={l.id}>
+            <tr><td>{l.name} <span className="mono muted">{l.sku}</span>{(l.received_qty > 0 || l.damaged_qty > 0) && <div className="muted" style={{ fontSize: 12 }}>{l.received_qty} stocked{l.damaged_qty ? `, ${l.damaged_qty} damaged` : ""} so far</div>}</td>
               <td className="r">{fmtInt(max)}</td>
               <td className="r" style={{ width: 120 }}>{max ? <QtyInput min={0} max={max - (bad[l.id] ?? 0)} value={good[l.id] ?? 0} onChange={(n) => setGood({ ...good, [l.id]: n })} /> : <span className="muted">Done</span>}</td>
               <td className="r" style={{ width: 120 }}>{max ? <QtyInput min={0} max={max} value={bad[l.id] ?? 0} onChange={(n) => { setBad({ ...bad, [l.id]: n }); setGood({ ...good, [l.id]: Math.min(good[l.id] ?? 0, max - n) }); }} /> : null}</td></tr>
-          );
+            {l.track_expiry && max > 0 && (good[l.id] ?? 0) > 0 && <tr className="lot-row"><td colSpan={4}>
+              <div className="lot-inputs">
+                <label><span>Lot / batch</span><input className="input" placeholder={po.number} maxLength={40} value={lots[l.id]?.lot_code ?? ""} onChange={(e) => setLot(l.id, "lot_code", e.target.value)} /></label>
+                <label><span>Expiry date <b aria-hidden>*</b></span><input className="input" type="date" min={minDate} required value={lots[l.id]?.expiry_date ?? ""} onChange={(e) => setLot(l.id, "expiry_date", e.target.value)} /></label>
+              </div></td></tr>}
+          </Fragment>);
         })}</tbody></table>
       <h4>Where it goes</h4>
       <Segmented label="Put-away" value={where} onChange={setWhere} options={[{ value: "auto", label: "Best bins (automatic)" }, { value: "bin", label: "One bin I choose" }]} />

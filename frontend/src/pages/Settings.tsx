@@ -26,7 +26,8 @@ export function SettingsPage() {
   const save = useMutation({
     mutationFn: () => patch<InventoryRules>("/api/settings/inventory", {
       approval_units: parseInt(form!.approval_units, 10), approval_value: parseFloat(form!.approval_value),
-      daily_counts_per_site: parseInt(form!.daily_counts_per_site, 10), stale_count_days: parseInt(form!.stale_count_days, 10) }),
+      daily_counts_per_site: parseInt(form!.daily_counts_per_site, 10), stale_count_days: parseInt(form!.stale_count_days, 10),
+      expiry_warning_days: parseInt(form!.expiry_warning_days, 10) }),
     onSuccess: () => { for (const k of ["inventory-settings", "inventory-alerts", "counts"]) qc.invalidateQueries({ queryKey: [k] }); toast("good", "Settings saved"); },
     onError: (e: Error) => toast("critical", "Couldn't save settings", e.message),
   });
@@ -43,7 +44,7 @@ export function SettingsPage() {
       <input id={k} className="input num" type="number" min={k === "stale_count_days" ? 1 : 0} step={step} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
       <p className="hint">{hint}</p></div>
   );
-  const valid = Object.values(form).every((v) => v !== "" && Number(v) >= 0) && Number(form.stale_count_days) >= 1;
+  const valid = Object.values(form).every((v) => v !== "" && Number(v) >= 0) && Number(form.stale_count_days) >= 1 && Number(form.expiry_warning_days) >= 1;
   return (
     <>
       <PageHead title="Settings" subtitle="System-wide rules. Only administrators can change these." />
@@ -60,6 +61,7 @@ export function SettingsPage() {
             {field("approval_value", "…or above (value, $)", "Differences worth more than this also need approval.", 50)}
             {field("daily_counts_per_site", "Cycle counts per site per day", "Bins picked each day, fast movers and suspicious bins first.")}
             {field("stale_count_days", "Flag bins not counted for (days)", "Shown as an alert on the inventory page.")}
+            {field("expiry_warning_days", "Warn before expiry (days)", "Lots expiring within this many days show on the Expiry page and as an alert.")}
           </div>
           <button className="btn primary" disabled={!valid || save.isPending} onClick={() => save.mutate()}>Save</button>
         </div>

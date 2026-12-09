@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..db import emit, utcnow
-from ..models import (ROLE_RANK, Allocation, AuditEntry, Location, PickJob, Product, Role, Stock, StockCount,
+from ..models import (ROLE_RANK, Allocation, AuditEntry, Location, PickJob, Product, Role, Stock, StockCount, StockLot,
                       SystemSetting, User, VisionObservation, Warehouse)
 from . import forecasting, fulfillment, inventory
 
@@ -41,6 +41,7 @@ DEFAULT_SETTINGS = {
     "daily_counts_per_site": 6,   # cycle counts scheduled per site per day
     "stale_count_days": 30,       # bins not counted for this long are flagged
     "auto_count": True,           # shelf cameras count bins the moment they're scheduled (admins can turn it off)
+    "expiry_warning_days": 30,    # lots expiring within this many days are flagged
 }
 CAMERA_ACTOR = "camera:auto"
 AUTO_BATCH = None                 # no limit: every open bin is counted in one sweep
@@ -335,6 +336,20 @@ def alerts(db: Session) -> list[dict]:
     for c, code, sku in big:
         out.append({"level": "serious", "kind": "variance", "title": f"Large difference: {sku} in {code}",
                     "detail": f"Counted {c.counted}, system had {c.expected} ({c.variance:+d}).", "link": f"/inventory/{c.product_id}"})
+    from .lots import today as lot_today
+    expired = db.execute(select(func.count(), func.coalesce(func.sum(StockLot.qty), 0)).where(
+        StockLot.qty > 0, StockLot.expiry_date < lot_today())).one()
+    if expired[0]:
+        out.insert(0, {"level": "serious", "kind": "expired", "title": f"{expired[1]} expired unit{'s' if expired[1] != 1 else ''} on the shelf",
+                       "detail": f"{expired[0]} lot{'s' if expired[0] != 1 else ''} past their expiry date. They won't be sent to "
+                                 "customers; write them off once they're removed.", "link": "/expiry?status=expired"})
+    warn = int(rules["expiry_warning_days"])
+    soon = db.execute(select(func.count(), func.coalesce(func.sum(StockLot.qty), 0)).where(
+        StockLot.qty > 0, StockLot.expiry_date >= lot_today(), StockLot.expiry_date <= lot_today() + timedelta(days=warn))).one()
+    if soon[0]:
+        out.append({"level": "warning", "kind": "expiring", "title": f"{soon[1]} unit{'s' if soon[1] != 1 else ''} expire within {warn} days",
+                    "detail": f"{soon[0]} lot{'s' if soon[0] != 1 else ''}. Orders already take the oldest stock first.",
+                    "link": "/expiry?status=soon"})
     stale_before = utcnow() - timedelta(days=int(rules["stale_count_days"]))
     stale = db.scalar(select(func.count(func.distinct(Location.id))).select_from(Stock).join(Location, Stock.location_id == Location.id)
                       .where(Stock.on_hand > 0, (Location.last_counted_at.is_(None)) | (Location.last_counted_at < stale_before))) or 0

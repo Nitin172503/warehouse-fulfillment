@@ -18,11 +18,12 @@ from sqlalchemy import text
 from . import db as database
 from .config import Settings, get_settings
 from .realtime import hub
-from .routers import (auth, backup, counts, customers, insights, integrations, inventory, orders, planning, reports,
+from .routers import (auth, backup, counts, lots, customers, insights, integrations, inventory, orders, planning, reports,
                       returns, warehouses, workspace)
 from .security import websocket_user
 from .services.fulfillment import OrderError
 from .services.inventory import StockError
+from .services.lots import LotError
 from .services.purchasing import POError
 from .services.returns import ReturnError
 
@@ -160,13 +161,14 @@ def create_app(settings: Settings | None = None, *, start_background: bool = Tru
                   docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
 
     for r in (auth, orders, customers, inventory, counts, warehouses, planning, insights, workspace, reports,
-              integrations, returns, backup):
+              integrations, returns, backup, lots):
         app.include_router(r.router)
 
     @app.exception_handler(OrderError)
     @app.exception_handler(POError)
     @app.exception_handler(StockError)
     @app.exception_handler(ReturnError)
+    @app.exception_handler(LotError)
     async def business_rule(_: Request, exc: ValueError):
         return JSONResponse({"detail": str(exc)}, status_code=409)
 

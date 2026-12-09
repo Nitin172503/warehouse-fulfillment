@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 /** Which cached queries each server event makes stale. */
 const INVALIDATES: Record<string, string[]> = {
   order: ["orders", "order", "dashboard", "home"],
-  stock: ["shrink", "inventory", "bins", "floor", "products", "movements", "dashboard", "product-detail", "inventory-alerts", "locations"],
+  stock: ["lots", "shrink", "inventory", "bins", "floor", "products", "movements", "dashboard", "product-detail", "inventory-alerts", "locations"],
   users: ["users", "dashboard"],
   settings: ["auth-config", "role-labels"],
   count: ["shrink", "counts", "inventory-alerts", "dashboard", "product-detail", "home"],

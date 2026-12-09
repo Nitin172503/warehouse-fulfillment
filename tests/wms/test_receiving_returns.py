@@ -77,7 +77,7 @@ def test_receive_into_a_chosen_bin(db_session, operator):
     r = operator.post(f"/api/purchase-orders/{po.id}/receive", json={"location_id": bin_.id})
     assert r.status_code == 200, r.text
     assert r.json()["put_away"] == [{"sku": po.lines[0].product.sku, "name": po.lines[0].product.name,
-                                     "location": bin_.code, "qty": 6}]
+                                     "location": bin_.code, "qty": 6, "lot": None, "expiry": None}]
     # a bin at another site is refused
     po2 = ordered_po(db, [(4, 6)])
     other = db.scalar(select(Location).where(Location.warehouse_id != south.id))

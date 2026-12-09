@@ -74,7 +74,7 @@ export interface OrderDetail extends OrderSummary {
 }
 
 export interface Product {
-  id: number; sku: string; name: string; unit_cost: number; lead_time_days: number; service_level: number; is_active: boolean; on_hand?: number;
+  id: number; sku: string; name: string; unit_cost: number; lead_time_days: number; service_level: number; is_active: boolean; track_expiry: boolean; on_hand?: number;
 }
 
 export interface InventoryRow extends Product {
@@ -92,6 +92,7 @@ export interface Bin {
 export interface Movement {
   id: number; created_at: string; warehouse: string; location: string; product_id: number; sku: string; name: string;
   delta: number; kind: string; reason: string | null; reference: string | null; note: string | null; actor: string;
+  lot: string | null; expiry_date: string | null;
 }
 
 export interface LocationRow { id: number; code: string; capacity: number | null; load: number; contents: string[]; last_counted_at: string | null }
@@ -107,7 +108,7 @@ export interface StockCount {
 }
 
 export interface Accuracy { counts: number; exact: number; pct: number | null; within_2pct: number | null }
-export interface InventoryRules { approval_units: number; approval_value: number; daily_counts_per_site: number; stale_count_days: number; auto_count: boolean }
+export interface InventoryRules { approval_units: number; approval_value: number; daily_counts_per_site: number; stale_count_days: number; expiry_warning_days: number; auto_count: boolean }
 export interface InventoryAlert { level: "critical" | "serious" | "warning" | "info"; kind: string; title: string; detail: string; link: string }
 export interface InventoryAlerts { alerts: InventoryAlert[]; accuracy: Accuracy; settings: InventoryRules; reasons: { value: string; label: string }[] }
 
@@ -140,10 +141,20 @@ export interface PurchaseOrder {
   status: "draft" | "ordered" | "received" | "cancelled"; source: "manual" | "agent"; reason: string | null;
   expected_date: string | null; created_at: string; ordered_at: string | null; received_at: string | null;
   units: number; value: number;
-  lines: { id: number; product_id: number; sku: string; name: string; qty: number; received_qty: number; damaged_qty: number }[];
+  lines: { id: number; product_id: number; sku: string; name: string; qty: number; received_qty: number; damaged_qty: number; track_expiry: boolean }[];
 }
 
-export interface PutAway { sku: string; name: string; location: string; qty: number }
+export interface PutAway { sku: string; name: string; location: string; qty: number; lot: string | null; expiry: string | null }
+
+export type LotStatus = "expired" | "soon" | "ok" | "no_date";
+export interface Lot {
+  id: number; lot_code: string; expiry_date: string | null; days_left: number | null; status: LotStatus; qty: number; value: number;
+  product_id: number; sku: string; name: string; warehouse_id: number; warehouse: string; location: string; received_at: string;
+}
+export interface LotList {
+  items: Lot[]; warning_days: number; tracked_products: number; units_without_lot: number;
+  summary: Record<LotStatus, { lots: number; units: number; value: number }>;
+}
 
 export type ReturnReason = "damaged" | "wrong_item" | "not_needed" | "late" | "other";
 
