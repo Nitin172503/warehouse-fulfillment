@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import audit
 from ..db import emit, utcnow
-from ..models import POLine, Product, PurchaseOrder, User, Warehouse
+from ..models import Location, POLine, Product, PurchaseOrder, User, Warehouse
 from . import fulfillment, inventory
 
 
@@ -71,29 +71,81 @@ def cancel(db: Session, po: PurchaseOrder, user: User) -> None:
     emit(db, "purchase_order", id=po.id)
 
 
+def outstanding(line: POLine) -> int:
+    """Units still expected on a line: neither put away nor turned back as damaged."""
+    return max(0, line.qty - line.received_qty - line.damaged_qty)
+
+
 def receive(db: Session, po: PurchaseOrder, quantities: dict[int, int] | None, *, user: User | None,
-            actor: str | None = None) -> int:
-    """Receive the delivery. `quantities` maps PO line id → units arrived (default: everything outstanding)."""
+            actor: str | None = None, damaged: dict[int, int] | None = None,
+            location: Location | None = None) -> dict:
+    """Receive a delivery against the PO.
+
+    `quantities` maps PO line id → good units arrived (default: everything outstanding); those go on
+    the shelves. `damaged` maps PO line id → units that arrived broken; they're recorded on the line
+    but never stocked. With `location`, every good unit goes to that bin instead of the automatic
+    put-away plan. The PO is complete once every line is fully accounted for.
+    """
     if po.status != "ordered":
         raise POError(f"{po.number} must be ordered before it can be received (it is {po.status})")
     warehouse = db.get(Warehouse, po.warehouse_id)
+    if location is not None and location.warehouse_id != warehouse.id:
+        raise POError(f"bin {location.code} isn't at {warehouse.code}, where {po.number} is being delivered")
     who = actor or audit.actor_of(user)
-    total = 0
+    known = {l.id for l in po.lines}
+    for given in (quantities or {}, damaged or {}):
+        if unknown := [i for i in given if i not in known]:
+            raise POError(f"line(s) {unknown} aren't on {po.number}")
+    for line in po.lines:  # check everything before anything is put away
+        asked = (quantities or {}).get(line.id, 0) + (damaged or {}).get(line.id, 0)
+        if min((quantities or {}).get(line.id, 0), (damaged or {}).get(line.id, 0)) < 0:
+            raise POError("quantities can't be negative")
+        if asked > outstanding(line):
+            raise POError(f"{line.product.sku}: only {outstanding(line)} units are still expected on {po.number}")
+    total = broken = 0
+    put_away: list[dict] = []
     for line in po.lines:
-        outstanding = line.qty - line.received_qty
-        qty = outstanding if quantities is None else min(max(0, quantities.get(line.id, 0)), outstanding)
-        if qty:
-            inventory.receive(db, warehouse, line.product, qty, actor=who, user=user, reference=po.number)
-            line.received_qty += qty
-            total += qty
-    if total == 0:
+        left = outstanding(line)
+        bad = min(max(0, (damaged or {}).get(line.id, 0)), left)
+        good = (left - bad) if quantities is None else min(max(0, quantities.get(line.id, 0)), left - bad)
+        if good:
+            for stock, n in inventory.receive(db, warehouse, line.product, good, actor=who, user=user,
+                                              reference=po.number, location=location):
+                put_away.append({"sku": line.product.sku, "name": line.product.name,
+                                 "location": (stock.location or db.get(Location, stock.location_id)).code, "qty": n})
+            line.received_qty += good
+            total += good
+        if bad:
+            line.damaged_qty += bad
+            broken += bad
+    if total == 0 and broken == 0:
         raise POError("nothing to receive")
-    if all(l.received_qty >= l.qty for l in po.lines):
+    if all(outstanding(l) == 0 for l in po.lines):
         po.status, po.received_at = "received", utcnow()
+    summary = f"Received {total} units on {po.number} at {warehouse.code}"
+    if broken:
+        summary += f"; {broken} arrived damaged and were not stocked"
     audit.record(db, "po.receive", "purchase_order", po.number,
-                 f"Received {total} units on {po.number} at {warehouse.code}"
-                 + ("" if po.status == "received" else " (partial)"), user=user, actor=actor)
+                 summary + ("" if po.status == "received" else " (partial)"), user=user, actor=actor,
+                 level="warning" if broken else "info")
     emit(db, "purchase_order", id=po.id)
     db.flush()
-    fulfillment.retry_backorders(db)
-    return total
+    if total:
+        fulfillment.retry_backorders(db)
+    return {"received": total, "damaged": broken, "put_away": put_away}
+
+
+def close_short(db: Session, po: PurchaseOrder, user: User, note: str | None = None) -> int:
+    """Stop waiting for the rest of a delivery (the supplier sent less than ordered). Returns the
+    number of units written off as never arriving."""
+    if po.status != "ordered":
+        raise POError(f"{po.number} is {po.status}; only orders on the way can be closed short")
+    if not any(l.received_qty or l.damaged_qty for l in po.lines):
+        raise POError(f"nothing has arrived on {po.number} yet; cancel it instead")
+    missing = sum(outstanding(l) for l in po.lines)
+    po.status, po.received_at = "received", utcnow()
+    audit.record(db, "po.close_short", "purchase_order", po.number,
+                 f"{po.number} closed short: {missing} units never arrived from {po.supplier}"
+                 + (f" ({note})" if note else ""), user=user, level="warning")
+    emit(db, "purchase_order", id=po.id)
+    return missing

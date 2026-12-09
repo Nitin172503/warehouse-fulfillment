@@ -592,3 +592,22 @@ h1, h2, h3, .kpi .value, .brand { font-weight: 700; letter-spacing: -0.015em; }
 .integration footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .integration footer .btn svg { width: 13px; height: 13px; }
 .integration-run { margin-left: auto; font-size: 11px; color: var(--text-muted); }
+
+/* receiving & returns */
+.kpi-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi-strip > div { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface-1); color: var(--text-secondary); font-size: 13px; }
+.kpi-strip > div svg { width: 16px; height: 16px; color: var(--text-muted); flex: none; }
+.kpi-strip > div b { font-size: 20px; color: var(--text-primary); letter-spacing: -0.02em; }
+.kpi-strip > div.warn { border-color: var(--warning); } .kpi-strip > div.warn svg { color: var(--warning); }
+.kpi-strip > div.bad { border-color: var(--critical); } .kpi-strip > div.bad svg { color: var(--critical); }
+.section-title { font-size: 14px; margin: 24px 0 10px; color: var(--text-secondary); font-weight: 600; }
+.receive-table td { vertical-align: middle; }
+@media (max-width: 860px) { .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.input-icon { position: relative; }
+.input-icon svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--text-muted); pointer-events: none; }
+.input-icon .input { padding-left: 32px; width: 100%; }
+.pick-list { display: grid; gap: 6px; margin-top: 8px; }
+.pick-row { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; text-align: left; padding: 9px 12px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); color: var(--text-primary); cursor: pointer; font: inherit; }
+.pick-row:hover, .pick-row:focus-visible { border-color: var(--accent); background: var(--surface-2); }

@@ -140,7 +140,24 @@ export interface PurchaseOrder {
   status: "draft" | "ordered" | "received" | "cancelled"; source: "manual" | "agent"; reason: string | null;
   expected_date: string | null; created_at: string; ordered_at: string | null; received_at: string | null;
   units: number; value: number;
-  lines: { id: number; product_id: number; sku: string; name: string; qty: number; received_qty: number }[];
+  lines: { id: number; product_id: number; sku: string; name: string; qty: number; received_qty: number; damaged_qty: number }[];
+}
+
+export interface PutAway { sku: string; name: string; location: string; qty: number }
+
+export type ReturnReason = "damaged" | "wrong_item" | "not_needed" | "late" | "other";
+
+export interface ReturnOrder {
+  id: number; number: string; order_id: number; order: string | null; customer: string;
+  warehouse_id: number; warehouse: string | null; status: "open" | "received" | "cancelled";
+  reason: ReturnReason; note: string | null; created_at: string; received_at: string | null; units: number;
+  lines: { id: number; product_id: number; sku: string; name: string; qty: number; restocked_qty: number; scrapped_qty: number }[];
+}
+
+export interface Returnable {
+  order_id: number; order: string; customer: string; status: string; shipped_at: string | null;
+  warehouse_id: number | null; warehouse: string | null;
+  lines: { product_id: number; sku: string; name: string; shipped: number; returned: number; returnable: number }[];
 }
 
 export interface Dashboard {

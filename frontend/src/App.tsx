@@ -15,6 +15,8 @@ import { OrdersPage } from "./pages/Orders";
 import { ProductsPage } from "./pages/Products";
 import { ProductDetailPage } from "./pages/ProductDetail";
 import { PurchasingPage } from "./pages/Purchasing";
+import { ReceivingPage } from "./pages/Receiving";
+import { ReturnsPage } from "./pages/Returns";
 import { LabelsPage } from "./pages/Labels";
 import { ReportsPage } from "./pages/Reports";
 import { IntegrationsPage } from "./pages/Integrations";
@@ -64,6 +66,8 @@ export function App() {
         <Route path="warehouses" element={<WarehousesPage />} />
         <Route path="warehouses/:id" element={<WarehouseMapPage />} />
         <Route path="purchasing" element={<PurchasingPage />} />
+        <Route path="receiving" element={<ReceivingPage />} />
+        <Route path="returns" element={<ReturnsPage />} />
         <Route path="forecasting" element={<ForecastingPage />} />
         <Route path="products" element={<ProductsPage />} />
         <Route path="activity" element={<ActivityPage />} />
