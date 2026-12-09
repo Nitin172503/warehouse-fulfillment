@@ -18,7 +18,7 @@ from sqlalchemy import text
 from . import db as database
 from .config import Settings, get_settings
 from .realtime import hub
-from .routers import (auth, counts, customers, insights, integrations, inventory, orders, planning, reports,
+from .routers import (auth, backup, counts, customers, insights, integrations, inventory, orders, planning, reports,
                       returns, warehouses, workspace)
 from .security import websocket_user
 from .services.fulfillment import OrderError
@@ -147,7 +147,7 @@ def create_app(settings: Settings | None = None, *, start_background: bool = Tru
                   docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
 
     for r in (auth, orders, customers, inventory, counts, warehouses, planning, insights, workspace, reports,
-              integrations, returns):
+              integrations, returns, backup):
         app.include_router(r.router)
 
     @app.exception_handler(OrderError)
