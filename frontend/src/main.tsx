@@ -7,6 +7,9 @@ import { AuthProvider } from "./auth";
 import { ToastProvider } from "./components/Toasts";
 import { App } from "./App";
 import "./styles.css";
+import { setupPwa } from "./pwa";
+
+setupPwa();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

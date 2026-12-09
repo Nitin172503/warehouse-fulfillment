@@ -29,6 +29,19 @@ from .services.returns import ReturnError
 log = logging.getLogger("wms")
 
 
+MEDIA_TYPES = {".webmanifest": "application/manifest+json"}
+
+
+class ImmutableFiles(StaticFiles):
+    """Built files have a content hash in their name, so browsers may keep them for a year."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
 def app_version() -> dict:
     """Which code is running: Render sets RENDER_GIT_COMMIT; locally we ask git; else "dev"."""
     import os
@@ -182,7 +195,7 @@ def create_app(settings: Settings | None = None, *, start_background: bool = Tru
     # --- the React app ------------------------------------------------------
     dist = (ROOT / settings.frontend_dist) if not Path(settings.frontend_dist).is_absolute() else Path(settings.frontend_dist)
     if (dist / "assets").is_dir():
-        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+        app.mount("/assets", ImmutableFiles(directory=dist / "assets"), name="assets")
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
@@ -190,7 +203,10 @@ def create_app(settings: Settings | None = None, *, start_background: bool = Tru
             return JSONResponse({"detail": "Not found"}, status_code=404)
         file = dist / path
         if path and file.is_file() and dist in file.resolve().parents:
-            return FileResponse(file)
+            # the service worker, manifest and offline page must update as soon as a new version ships
+            fresh = file.suffix in {".js", ".webmanifest", ".html"}
+            return FileResponse(file, media_type=MEDIA_TYPES.get(file.suffix),
+                                headers={"Cache-Control": "no-cache"} if fresh else {"Cache-Control": "public, max-age=86400"})
         index = dist / "index.html"
         if index.is_file():
             return FileResponse(index, headers={"Cache-Control": "no-cache"})

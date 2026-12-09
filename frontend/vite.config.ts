@@ -8,5 +8,15 @@ export default defineConfig({
     port: 5173,
     proxy: { "/api": { target: "http://127.0.0.1:8000", ws: true, changeOrigin: false } },
   },
-  build: { outDir: "dist", sourcemap: true },
+  build: {
+    outDir: "dist",
+    sourcemap: true,
+    rollupOptions: {
+      output: {
+        // libraries change rarely, the app often: keep them in separate files so a new version
+        // of the app doesn't make phones download React again
+        manualChunks: { react: ["react", "react-dom", "react-router-dom"], query: ["@tanstack/react-query"] },
+      },
+    },
+  },
 });

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#0a0a0b" />
+<title>Offline · Warehouse Control</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #0a0a0b; color: #e8e8ea; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { min-height: 100%; display: grid; place-items: center; text-align: center; padding: 24px; box-sizing: border-box; }
+  img { width: 72px; height: 72px; border-radius: 18px; }
+  h1 { font-size: 20px; margin: 16px 0 6px; }
+  p { color: #a0a0a8; margin: 0 0 20px; max-width: 320px; }
+  button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 10px; border: 0; background: #3cf2c4; color: #062b22; cursor: pointer; }
+</style>
+</head>
+<body>
+<main><div>
+  <img src="/icons/icon-192.png" alt="" />
+  <h1>You're offline</h1>
+  <p>Warehouse Control needs a connection to show live stock and orders. It will be back as soon as you are.</p>
+  <button onclick="location.reload()">Try again</button>
+</div></main>
+<script>addEventListener("online", function () { location.reload(); });</script>
+</body>
+</html>
