@@ -19,6 +19,7 @@ import { ReceivingPage } from "./pages/Receiving";
 import { ReturnsPage } from "./pages/Returns";
 import { LabelsPage } from "./pages/Labels";
 import { ReportsPage } from "./pages/Reports";
+import { ShrinkPage } from "./pages/Shrink";
 import { IntegrationsPage } from "./pages/Integrations";
 import { ScanPage } from "./pages/Scan";
 import { SettingsPage } from "./pages/Settings";
@@ -72,6 +73,7 @@ export function App() {
         <Route path="products" element={<ProductsPage />} />
         <Route path="activity" element={<ActivityPage />} />
         <Route path="reports" element={<ReportsPage />} />
+        <Route path="shrink" element={<ShrinkPage />} />
         {can("manager") && <Route path="integrations" element={<IntegrationsPage />} />}
         <Route path="account" element={<AccountPage />} />
         {can("admin") && <Route path="users" element={<UsersPage />} />}
