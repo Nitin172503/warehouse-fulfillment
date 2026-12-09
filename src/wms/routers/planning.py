@@ -72,7 +72,8 @@ def receive_po(po_id: int, body: POReceiveIn, user: User = Depends(require(Role.
         location = db.get(Location, body.location_id)
         if not location:
             raise HTTPException(404, "Bin not found.")
-    result = purchasing.receive(db, po, body.lines, user=user, damaged=body.damaged, location=location)
+    lots = {k: (v.lot_code, v.expiry_date) for k, v in (body.lots or {}).items()}
+    result = purchasing.receive(db, po, body.lines, user=user, damaged=body.damaged, location=location, lots=lots)
     db.commit()
     return {**po_out(po), "received_now": result["received"], "damaged_now": result["damaged"],
             "put_away": result["put_away"]}

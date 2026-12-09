@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -78,13 +78,15 @@ def outstanding(line: POLine) -> int:
 
 def receive(db: Session, po: PurchaseOrder, quantities: dict[int, int] | None, *, user: User | None,
             actor: str | None = None, damaged: dict[int, int] | None = None,
-            location: Location | None = None) -> dict:
+            location: Location | None = None, lots: dict[int, tuple[str | None, date | None]] | None = None) -> dict:
     """Receive a delivery against the PO.
 
     `quantities` maps PO line id → good units arrived (default: everything outstanding); those go on
     the shelves. `damaged` maps PO line id → units that arrived broken; they're recorded on the line
     but never stocked. With `location`, every good unit goes to that bin instead of the automatic
-    put-away plan. The PO is complete once every line is fully accounted for.
+    put-away plan. `lots` maps PO line id → (lot code, expiry date); products that track expiry
+    need an expiry date (the lot code defaults to the PO number). The PO is complete once every
+    line is fully accounted for.
     """
     if po.status != "ordered":
         raise POError(f"{po.number} must be ordered before it can be received (it is {po.status})")
@@ -102,6 +104,14 @@ def receive(db: Session, po: PurchaseOrder, quantities: dict[int, int] | None, *
             raise POError("quantities can't be negative")
         if asked > outstanding(line):
             raise POError(f"{line.product.sku}: only {outstanding(line)} units are still expected on {po.number}")
+        good_now = outstanding(line) - (damaged or {}).get(line.id, 0) if quantities is None else quantities.get(line.id, 0)
+        if line.product.track_expiry and good_now > 0:
+            expiry = (lots or {}).get(line.id, (None, None))[1]
+            if expiry is None:
+                raise POError(f"{line.product.sku} tracks expiry dates: enter the expiry date from the label")
+            if expiry < utcnow().date():
+                raise POError(f"{line.product.sku}: that expiry date ({expiry.isoformat()}) has already passed; "
+                              "record the units as damaged instead of stocking them")
     total = broken = 0
     put_away: list[dict] = []
     for line in po.lines:
@@ -109,10 +119,15 @@ def receive(db: Session, po: PurchaseOrder, quantities: dict[int, int] | None, *
         bad = min(max(0, (damaged or {}).get(line.id, 0)), left)
         good = (left - bad) if quantities is None else min(max(0, quantities.get(line.id, 0)), left - bad)
         if good:
+            lot = None
+            if line.product.track_expiry:
+                code, expiry = (lots or {}).get(line.id, (None, None))
+                lot = ((code or "").strip() or po.number, expiry)
             for stock, n in inventory.receive(db, warehouse, line.product, good, actor=who, user=user,
-                                              reference=po.number, location=location):
+                                              reference=po.number, location=location, lot=lot):
                 put_away.append({"sku": line.product.sku, "name": line.product.name,
-                                 "location": (stock.location or db.get(Location, stock.location_id)).code, "qty": n})
+                                 "location": (stock.location or db.get(Location, stock.location_id)).code, "qty": n,
+                                 "lot": lot[0] if lot else None, "expiry": lot[1].isoformat() if lot and lot[1] else None})
             line.received_qty += good
             total += good
         if bad:

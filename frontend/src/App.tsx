@@ -23,6 +23,7 @@ const ReturnsPage = lazyPage(() => import("./pages/Returns"), "ReturnsPage");
 const LabelsPage = lazyPage(() => import("./pages/Labels"), "LabelsPage");
 const ReportsPage = lazyPage(() => import("./pages/Reports"), "ReportsPage");
 const ShrinkPage = lazyPage(() => import("./pages/Shrink"), "ShrinkPage");
+const ExpiryPage = lazyPage(() => import("./pages/Expiry"), "ExpiryPage");
 const BackupPage = lazyPage(() => import("./pages/Backup"), "BackupPage");
 const IntegrationsPage = lazyPage(() => import("./pages/Integrations"), "IntegrationsPage");
 const ScanPage = lazyPage(() => import("./pages/Scan"), "ScanPage");
@@ -66,6 +67,7 @@ export function App() {
         <Route path="inventory" element={<InventoryPage />} />
         <Route path="inventory/:id" element={<ProductDetailPage />} />
         <Route path="counts" element={<CountsPage />} />
+        <Route path="expiry" element={<ExpiryPage />} />
         <Route path="scan" element={<ScanPage />} />
         <Route path="labels" element={<LabelsPage />} />
         <Route path="warehouses" element={<WarehousesPage />} />

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import date
 
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from ..db import emit
-from ..models import Location, Product, Stock, StockMovement, User, Warehouse
+from ..models import Location, Product, Stock, StockLot, StockMovement, User, Warehouse
+from . import lots
 
 
 class StockError(ValueError):
@@ -46,18 +48,46 @@ def available_by_warehouse(db: Session, product_ids: list[int] | None = None, *,
     out: dict[int, dict[int, int]] = defaultdict(dict)
     for wid, pid, avail in db.execute(q):
         out[wid][pid] = int(avail or 0)
+    expired = lots.expired_by_bin(db, product_ids=product_ids)
+    if expired:  # expired units can't be promised: take them off, bin by bin
+        rows = db.execute(select(Location.warehouse_id, Stock.location_id, Stock.product_id, Stock.on_hand, Stock.reserved)
+                          .join(Location, Stock.location_id == Location.id)
+                          .where(Stock.product_id.in_({p for _, p in expired})))
+        for wid, lid, pid, on_hand, reserved in rows:
+            gone = expired.get((lid, pid), 0)
+            if gone and wid in out and pid in out[wid]:
+                before = max(0, on_hand - reserved)
+                out[wid][pid] -= before - max(0, on_hand - reserved - gone)
     return out
 
 
+def usable(stock: Stock, expired: int = 0) -> int:
+    """Units in a bin that can still be promised: not reserved and not expired."""
+    return max(0, stock.on_hand - stock.reserved - expired)
+
+
 def record_movement(db: Session, stock: Stock, delta: int, kind: str, *, actor: str, user: User | None = None,
-                    reference: str | None = None, note: str | None = None, reason: str | None = None) -> None:
+                    reference: str | None = None, note: str | None = None, reason: str | None = None,
+                    lot: tuple[str, date | None] | None = None,
+                    from_lot: StockLot | None = None) -> list[tuple[StockLot | None, int]]:
+    """Append to the ledger after `stock.on_hand` has been changed by `delta`. Lots follow along:
+    `lot` (code, expiry) says which lot incoming units belong to; outgoing units are taken from the
+    bin's lots (see services.lots), or from `from_lot` when the caller knows. A change that spans
+    several lots is written as one ledger row per lot. Returns (lot or None, signed units) per row."""
     if not delta:
-        return
+        return []
     loc = stock.location or db.get(Location, stock.location_id)
-    db.add(StockMovement(warehouse_id=loc.warehouse_id, location_id=stock.location_id, product_id=stock.product_id,
-                         delta=delta, kind=kind, reason=reason, reference=reference, note=note, actor=actor,
-                         user_id=user.id if user else None))
+    if delta > 0:
+        pieces = [(lots.add(db, stock, delta, lot[0], lot[1]) if lot else None, delta)]
+    else:
+        pieces = [(l, -n) for l, n in lots.take(db, stock, -delta, kind=kind, on_hand_before=stock.on_hand - delta,
+                                                 lot=from_lot)]
+    for l, d in pieces:
+        db.add(StockMovement(warehouse_id=loc.warehouse_id, location_id=stock.location_id, product_id=stock.product_id,
+                             delta=d, kind=kind, reason=reason, reference=reference, note=note, actor=actor,
+                             user_id=user.id if user else None, lot_id=l.id if l else None))
     emit(db, "stock", warehouse_id=loc.warehouse_id, product_id=stock.product_id)
+    return pieces
 
 
 def bin_load(db: Session, location_ids: list[int]) -> dict[int, int]:
@@ -103,7 +133,7 @@ def put_away_location(db: Session, warehouse: Warehouse, product: Product) -> Lo
 
 def receive(db: Session, warehouse: Warehouse, product: Product, qty: int, *, actor: str, user: User | None = None,
             reference: str | None = None, location: Location | None = None, kind: str = "receipt",
-            note: str | None = None) -> list[tuple[Stock, int]]:
+            note: str | None = None, lot: tuple[str, date | None] | None = None) -> list[tuple[Stock, int]]:
     """Put `qty` away (split across bins if needed). With `location`, everything goes there.
     Returns (bin row, units put there) for each bin used."""
     if qty <= 0:
@@ -113,7 +143,7 @@ def receive(db: Session, warehouse: Warehouse, product: Product, qty: int, *, ac
     for loc, take in plan:
         stock = stock_row(db, loc.id, product.id, lock=True)
         stock.on_hand += take
-        record_movement(db, stock, take, kind, actor=actor, user=user, reference=reference, note=note)
+        record_movement(db, stock, take, kind, actor=actor, user=user, reference=reference, note=note, lot=lot)
         rows.append((stock, take))
     return rows
 
@@ -136,12 +166,14 @@ def transfer(db: Session, product: Product, src: Location, dst: Location, qty: i
     others = bin_load(db, [dst.id]).get(dst.id, 0)
     if dst.capacity is not None and others + qty > dst.capacity:
         raise StockError(f"{dst.code} holds at most {dst.capacity} units and already has {others}")
-    seq = (db.scalar(select(func.count()).select_from(StockMovement).where(StockMovement.kind == "transfer")) or 0) // 2 + 1
+    seq = (db.scalar(select(func.count(func.distinct(StockMovement.reference))).where(StockMovement.kind == "transfer")) or 0) + 1
     ref = f"TRF-{seq:05d}"
     out.on_hand -= qty
     into.on_hand += qty
-    record_movement(db, out, -qty, "transfer", actor=actor, user=user, reference=ref, note=note)
-    record_movement(db, into, qty, "transfer", actor=actor, user=user, reference=ref, note=note)
+    # the lots travel with the units (soonest expiry first)
+    for l, d in record_movement(db, out, -qty, "transfer", actor=actor, user=user, reference=ref, note=note):
+        record_movement(db, into, -d, "transfer", actor=actor, user=user, reference=ref, note=note,
+                        lot=(l.lot_code, l.expiry_date) if l else None)
     return ref
 
 
@@ -167,11 +199,17 @@ def reserve(db: Session, warehouse_id: int, product_id: int, qty: int) -> list[t
         .order_by((Stock.on_hand - Stock.reserved).desc(), Stock.id)
         .with_for_update().execution_options(populate_existing=True)
     ))
-    if sum(r.available for r in rows) < qty:
+    ids = [r.location_id for r in rows]
+    expired = lots.expired_by_bin(db, location_ids=ids, product_ids=[product_id])
+    soonest = lots.earliest_expiry_by_bin(db, ids, product_id)
+    if soonest:  # oldest stock first (FEFO); bins without dated lots after, fullest first as before
+        rows.sort(key=lambda r: (r.location_id not in soonest, soonest.get(r.location_id, date.max)))
+    room_in = {r.id: usable(r, expired.get((r.location_id, product_id), 0)) for r in rows}
+    if sum(room_in.values()) < qty:
         raise StockError("not enough stock")
     picks, remaining = [], qty
     for row in rows:
-        take = min(remaining, row.available)
+        take = min(remaining, room_in[row.id])
         if take:
             row.reserved += take
             picks.append((row, take))

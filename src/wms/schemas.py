@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
@@ -88,6 +88,7 @@ class ProductIn(BaseModel):
     unit_cost: float = Field(default=0, ge=0)
     lead_time_days: int = Field(default=3, ge=0, le=180)
     service_level: float = Field(default=0.95, ge=0.5, le=0.999)
+    track_expiry: bool = False
 
 
 class ProductUpdateIn(BaseModel):
@@ -96,6 +97,7 @@ class ProductUpdateIn(BaseModel):
     lead_time_days: int | None = Field(default=None, ge=0, le=180)
     service_level: float | None = Field(default=None, ge=0.5, le=0.999)
     is_active: bool | None = None
+    track_expiry: bool | None = None
 
 
 class LineIn(BaseModel):
@@ -193,6 +195,7 @@ class InventorySettingsIn(BaseModel):
     daily_counts_per_site: int | None = Field(default=None, ge=0, le=200)
     stale_count_days: int | None = Field(default=None, ge=1, le=365)
     auto_count: bool | None = None
+    expiry_warning_days: int | None = Field(default=None, ge=1, le=365)
 
 
 class ImportRow(BaseModel):
@@ -213,10 +216,16 @@ class POCreateIn(BaseModel):
     lines: list[LineIn] = Field(min_length=1, max_length=100)
 
 
+class LotIn(BaseModel):
+    lot_code: str | None = Field(default=None, max_length=40)
+    expiry_date: date | None = None
+
+
 class POReceiveIn(BaseModel):
     lines: dict[int, int] | None = None  # PO line id -> good units received; omit to receive everything outstanding
     damaged: dict[int, int] | None = None  # PO line id -> units that arrived broken (recorded, never stocked)
     location_id: int | None = None  # put every good unit in this bin instead of the automatic put-away
+    lots: dict[int, LotIn] | None = None  # PO line id -> lot code and expiry (products that track expiry)
 
 
 class POCloseShortIn(BaseModel):
@@ -287,7 +296,8 @@ def po_out(po: PurchaseOrder) -> dict:
         "units": sum(l.qty for l in po.lines),
         "value": round(sum(l.qty * l.product.unit_cost for l in po.lines), 2),
         "lines": [{"id": l.id, "product_id": l.product_id, "sku": l.product.sku, "name": l.product.name,
-                   "qty": l.qty, "received_qty": l.received_qty, "damaged_qty": l.damaged_qty} for l in po.lines],
+                   "qty": l.qty, "received_qty": l.received_qty, "damaged_qty": l.damaged_qty,
+                   "track_expiry": l.product.track_expiry} for l in po.lines],
     }
 
 

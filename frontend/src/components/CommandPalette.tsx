@@ -22,6 +22,7 @@ const PAGES: { label: string; link: string; role: Role; words?: string }[] = [
   { label: "Products", link: "/products", role: "viewer", words: "catalog sku" },
   { label: "Labels", link: "/labels", role: "viewer", words: "barcode print sticker qr" },
   { label: "Reports", link: "/reports", role: "viewer", words: "analytics pdf csv export accuracy value" },
+  { label: "Expiry dates", link: "/expiry", role: "viewer", words: "lot batch expiry expired best before use by fefo write off" },
   { label: "Shrink report", link: "/shrink", role: "viewer", words: "loss lost missing damaged stolen theft variance write-off" },
   { label: "Backup & export", link: "/backup", role: "manager", words: "backup download export csv excel xlsx zip copy data" },
   { label: "Integrations", link: "/integrations", role: "manager", words: "robots cameras forecasting agents scanner email database simulator status" },
