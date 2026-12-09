@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db, utcnow
 from ..models import Allocation, Order, OrderLine, Product, Stock, StockCount, StockMovement, User, Warehouse
 from ..security import current_user
+from ..services import shrink
 
 router = APIRouter(prefix="/api", tags=["reports"])
 
@@ -123,3 +124,35 @@ def export(days: int = Query(default=30, ge=7, le=180), what: str = Query(defaul
     stamp = utcnow().strftime("%Y%m%d")
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": f'attachment; filename="report-{what}-{days}d-{stamp}.csv"'})
+
+
+# --- shrink ----------------------------------------------------------------------------------
+@router.get("/reports/shrink")
+def shrink_report(days: int = Query(default=30, ge=7, le=365), warehouse_id: int | None = None,
+                  _: User = Depends(current_user), db: Session = Depends(get_db)):
+    return shrink.build(db, days, warehouse_id)
+
+
+@router.get("/reports/shrink/export")
+def shrink_export(days: int = Query(default=30, ge=7, le=365), warehouse_id: int | None = None,
+                  what: str = Query(default="reasons", pattern="^(reasons|sites|products|losses|trend)$"),
+                  _: User = Depends(current_user), db: Session = Depends(get_db)):
+    r = shrink.build(db, days, warehouse_id)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    cols = ["lost_units", "lost_value", "found_units", "found_value", "net_units", "net_value", "corrections"]
+    if what == "reasons":
+        w.writerow(["reason", *cols]); w.writerows([[x["label"], *(x[c] for c in cols)] for x in r["by_reason"]])  # noqa: E702
+    elif what == "sites":
+        w.writerow(["warehouse", *cols]); w.writerows([[x["warehouse"], *(x[c] for c in cols)] for x in r["by_site"]])  # noqa: E702
+    elif what == "products":
+        w.writerow(["sku", "name", "main_reason", *cols])
+        w.writerows([[x["sku"], x["name"], x["main_reason"], *(x[c] for c in cols)] for x in r["products"]])
+    elif what == "trend":
+        w.writerow(["day", "lost_value", "found_value"]); w.writerows([[x["day"], x["lost_value"], x["found_value"]] for x in r["trend"]])  # noqa: E702
+    else:
+        keys = ["at", "sku", "name", "warehouse", "location", "units", "value", "reason", "kind", "reference", "actor"]
+        w.writerow(keys); w.writerows([[x[k] if x[k] is not None else "" for k in keys] for x in r["largest_losses"]])  # noqa: E702
+    stamp = utcnow().strftime("%Y%m%d")
+    return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
+                             headers={"Content-Disposition": f'attachment; filename="shrink-{what}-{days}d-{stamp}.csv"'})

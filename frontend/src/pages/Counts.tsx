@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, Check, ClipboardCheck, Target, X } from "lucide-react";
+import { CalendarPlus, Check, ClipboardCheck, Target, TrendingDown, X } from "lucide-react";
 import { api, post } from "../api";
 import { useAuth } from "../auth";
 import { useToast } from "../components/Toasts";
@@ -30,7 +30,10 @@ export function CountsPage() {
   return (
     <>
       <PageHead title="Stock counts" subtitle="Count a few bins every day instead of shutting down for a yearly stock-take."
-        actions={can("manager") && <button className="btn" onClick={() => schedule.mutate()} disabled={schedule.isPending}><CalendarPlus />Schedule today's counts</button>} />
+        actions={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Link className="btn" to="/shrink"><TrendingDown />Shrink report</Link>
+          {can("manager") && <button className="btn" onClick={() => schedule.mutate()} disabled={schedule.isPending}><CalendarPlus />Schedule today's counts</button>}
+        </div>} />
       <div className="kpis">
         <Kpi icon={<ClipboardCheck />} label="To count" value={fmtInt(s?.open)} sub={s?.overdue ? `${s.overdue} overdue` : "nothing overdue"} />
         <Kpi icon={<Check />} label="Counted today" value={fmtInt(s?.done_today)} />
