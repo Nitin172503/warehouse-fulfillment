@@ -1,32 +1,35 @@
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { lazyPage } from "./lazyPage";
 import { useAuth } from "./auth";
 import { Layout } from "./components/Layout";
 import { Spinner } from "./components/ui";
-import { AccountPage } from "./pages/Account";
-import { ActivityPage } from "./pages/Activity";
 import { DashboardPage } from "./pages/Dashboard";
-import { ForecastingPage } from "./pages/Forecasting";
-import { CountsPage } from "./pages/Counts";
-import { CustomersPage } from "./pages/Customers";
-import { PackingSlipPage } from "./pages/PackingSlip";
-import { InventoryPage } from "./pages/Inventory";
 import { AdminLoginPage, ForgotPage, LoginPage, SetPasswordPage, SignupPage } from "./pages/Login";
-import { OrdersPage } from "./pages/Orders";
-import { ProductsPage } from "./pages/Products";
-import { ProductDetailPage } from "./pages/ProductDetail";
-import { PurchasingPage } from "./pages/Purchasing";
-import { ReceivingPage } from "./pages/Receiving";
-import { ReturnsPage } from "./pages/Returns";
-import { LabelsPage } from "./pages/Labels";
-import { ReportsPage } from "./pages/Reports";
-import { ShrinkPage } from "./pages/Shrink";
-import { BackupPage } from "./pages/Backup";
-import { IntegrationsPage } from "./pages/Integrations";
-import { ScanPage } from "./pages/Scan";
-import { SettingsPage } from "./pages/Settings";
-import { UsersPage } from "./pages/Users";
-import { WarehouseMapPage } from "./pages/WarehouseMap";
-import { WarehousesPage } from "./pages/Warehouses";
+
+// Pages load on first visit, so the first download stays small (dashboard and sign-in are built in).
+const AccountPage = lazyPage(() => import("./pages/Account"), "AccountPage");
+const ActivityPage = lazyPage(() => import("./pages/Activity"), "ActivityPage");
+const ForecastingPage = lazyPage(() => import("./pages/Forecasting"), "ForecastingPage");
+const CountsPage = lazyPage(() => import("./pages/Counts"), "CountsPage");
+const CustomersPage = lazyPage(() => import("./pages/Customers"), "CustomersPage");
+const PackingSlipPage = lazyPage(() => import("./pages/PackingSlip"), "PackingSlipPage");
+const InventoryPage = lazyPage(() => import("./pages/Inventory"), "InventoryPage");
+const OrdersPage = lazyPage(() => import("./pages/Orders"), "OrdersPage");
+const ProductsPage = lazyPage(() => import("./pages/Products"), "ProductsPage");
+const ProductDetailPage = lazyPage(() => import("./pages/ProductDetail"), "ProductDetailPage");
+const PurchasingPage = lazyPage(() => import("./pages/Purchasing"), "PurchasingPage");
+const ReceivingPage = lazyPage(() => import("./pages/Receiving"), "ReceivingPage");
+const ReturnsPage = lazyPage(() => import("./pages/Returns"), "ReturnsPage");
+const LabelsPage = lazyPage(() => import("./pages/Labels"), "LabelsPage");
+const ReportsPage = lazyPage(() => import("./pages/Reports"), "ReportsPage");
+const ShrinkPage = lazyPage(() => import("./pages/Shrink"), "ShrinkPage");
+const BackupPage = lazyPage(() => import("./pages/Backup"), "BackupPage");
+const IntegrationsPage = lazyPage(() => import("./pages/Integrations"), "IntegrationsPage");
+const ScanPage = lazyPage(() => import("./pages/Scan"), "ScanPage");
+const SettingsPage = lazyPage(() => import("./pages/Settings"), "SettingsPage");
+const UsersPage = lazyPage(() => import("./pages/Users"), "UsersPage");
+const WarehouseMapPage = lazyPage(() => import("./pages/WarehouseMap"), "WarehouseMapPage");
+const WarehousesPage = lazyPage(() => import("./pages/Warehouses"), "WarehousesPage");
 
 export function App() {
   const { user, loading, can } = useAuth();

@@ -6,6 +6,7 @@ import type { User } from "../types";
 import { useAuth } from "../auth";
 import { useToast } from "../components/Toasts";
 import { PageHead } from "../components/ui";
+import { useInstall } from "../pwa";
 import { fmtDateTime } from "../format";
 
 export function AccountPage() {
@@ -51,6 +52,7 @@ export function AccountPage() {
           <div className="card-head" style={{ marginTop: 18 }}><h2>Sessions</h2></div>
           <p className="secondary" style={{ fontSize: 13, marginTop: 0 }}>Lost a phone or used a shared computer? End every session of this account, including this one.</p>
           <button className="btn" disabled={everywhere.isPending} onClick={() => everywhere.mutate()}>Sign out everywhere</button>
+          <InstallCard />
         </div>
         <form className="card" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <div className="card-head"><h2>Change password</h2></div>
@@ -64,4 +66,20 @@ export function AccountPage() {
       </div>
     </>
   );
+}
+
+/** How to put the app on a phone's home screen: a button where the browser supports it, steps on iPhone. */
+function InstallCard() {
+  const { canInstall, installed, ios, install } = useInstall();
+  return <>
+    <div className="card-head" style={{ marginTop: 18 }}><h2>Use it as an app</h2></div>
+    {installed ? <p className="secondary" style={{ fontSize: 13, margin: 0 }}>You're using the installed app. It opens full screen from your home screen.</p>
+      : canInstall ? <>
+        <p className="secondary" style={{ fontSize: 13, marginTop: 0 }}>Install Warehouse Control to open it from your home screen or dock, full screen, like any other app.</p>
+        <button className="btn" onClick={() => install()}>Install app</button></>
+      : ios ? <p className="secondary" style={{ fontSize: 13, margin: 0 }}>On iPhone or iPad, open this site in <b>Safari</b>, tap <b>Share</b>, then <b>Add to Home Screen</b>.
+        It then opens full screen from its own icon.</p>
+      : <p className="secondary" style={{ fontSize: 13, margin: 0 }}>On a phone, open this site in Chrome (Android) or Safari (iPhone) and choose
+        <b> Install app</b> or <b>Add to Home Screen</b> from the browser menu.</p>}
+  </>;
 }

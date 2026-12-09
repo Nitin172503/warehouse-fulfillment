@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Spinner } from "./ui";
+import { useInstall } from "../pwa";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, BarChart3, DatabaseBackup, Barcode as BarcodeIcon, Boxes, Contact, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Plug, Monitor, Moon, Package, PackageOpen, ScanLine, Undo2, Search, Settings, ShoppingCart, Sun, TrendingDown, UserCog, Users, Warehouse } from "lucide-react";
+import { Activity, AppWindow, BarChart3, DatabaseBackup, Barcode as BarcodeIcon, Boxes, Contact, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Plug, Monitor, Moon, Package, PackageOpen, ScanLine, Undo2, Search, Settings, ShoppingCart, Sun, TrendingDown, UserCog, Users, Warehouse } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useLiveUpdates } from "../realtime";
@@ -92,6 +94,7 @@ export function Layout() {
             <span className={`live${live ? " on" : ""}`} title={live ? "Receiving live updates" : "Reconnecting…"}><i />{live ? "Live" : "Reconnecting…"}</span>
             <ThemeSwitch />
           </div>
+          <InstallButton />
           <div className="userbox">
             <div className="avatar" aria-hidden>{user?.name.slice(0, 1).toUpperCase()}</div>
             <div className="who"><b>{user?.name}</b><span>{roleName(user?.role)}</span></div>
@@ -111,7 +114,7 @@ export function Layout() {
           </span>
         </div>
         <main className="main">
-          <Outlet />
+          <Suspense fallback={<Spinner />}><Outlet /></Suspense>
           <CommandPalette open={palette} onClose={() => setPalette(false)} />
           <nav className="bottom-nav" aria-label="Quick navigation">
             <NavLink to="/" end><LayoutDashboard /><span>Home</span></NavLink>
@@ -124,4 +127,12 @@ export function Layout() {
       </div>
     </div>
   );
+}
+
+/** Shown only when the browser offers to install the app (Chrome, Edge, Android). */
+function InstallButton() {
+  const { canInstall, installed, install } = useInstall();
+  if (!canInstall || installed) return null;
+  return <button className="btn sm" style={{ width: "100%", justifyContent: "center", marginBottom: 8 }} onClick={() => install()}>
+    <AppWindow />Install app</button>;
 }
