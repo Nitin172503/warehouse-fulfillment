@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, BarChart3, Barcode as BarcodeIcon, Boxes, Contact, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Plug, Monitor, Moon, Package, ScanLine, Search, Settings, ShoppingCart, Sun, UserCog, Users, Warehouse } from "lucide-react";
+import { Activity, BarChart3, Barcode as BarcodeIcon, Boxes, Contact, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Plug, Monitor, Moon, Package, PackageOpen, ScanLine, Undo2, Search, Settings, ShoppingCart, Sun, UserCog, Users, Warehouse } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useLiveUpdates } from "../realtime";
@@ -68,6 +68,8 @@ export function Layout() {
           {link("/orders", <ShoppingCart />, "Orders", dash?.kpis.backordered)}
           {link("/customers", <Contact />, "Customers")}
           {link("/inventory", <Boxes />, "Inventory", dash?.kpis.low_stock)}
+          {link("/receiving", <PackageOpen />, "Receiving")}
+          {link("/returns", <Undo2 />, "Returns")}
           {link("/counts", <ClipboardCheck />, "Stock counts", dash?.kpis.counts_open)}
           {can("operator") && link("/scan", <ScanLine />, "Scanner")}
           {link("/labels", <BarcodeIcon />, "Labels")}

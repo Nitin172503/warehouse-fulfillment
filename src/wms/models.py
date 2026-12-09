@@ -143,7 +143,7 @@ class StockMovement(Base):
     location_id: Mapped[int] = mapped_column(ForeignKey("locations.id"))
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
     delta: Mapped[int] = mapped_column(Integer)
-    kind: Mapped[str] = mapped_column(String(20))  # receipt | pick | adjustment | count | vision | transfer
+    kind: Mapped[str] = mapped_column(String(20))  # receipt | pick | adjustment | count | vision | transfer | return
     reason: Mapped[str | None] = mapped_column(String(20), nullable=True)  # damaged | lost | found | miscount | expired | ...
     reference: Mapped[str | None] = mapped_column(String(60), nullable=True)
     note: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -291,8 +291,43 @@ class POLine(Base):
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
     qty: Mapped[int] = mapped_column(Integer)
     received_qty: Mapped[int] = mapped_column(Integer, default=0)
+    damaged_qty: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # arrived broken; not stocked
 
     po: Mapped[PurchaseOrder] = relationship(back_populates="lines")
+    product: Mapped[Product] = relationship()
+
+
+class ReturnOrder(Base):
+    """A customer sending items back from a shipped order. Opened when the customer asks, received
+    when the parcel arrives: each unit is either restocked (back on a shelf) or scrapped."""
+    __tablename__ = "returns"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
+    warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"), index=True)  # where it comes back to
+    customer: Mapped[str] = mapped_column(String(160))
+    status: Mapped[str] = mapped_column(String(20), default="open", index=True)  # open | received | cancelled
+    reason: Mapped[str] = mapped_column(String(20), default="other")  # damaged | wrong_item | not_needed | late | other
+    note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    received_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    order: Mapped[Order] = relationship()
+    warehouse: Mapped[Warehouse] = relationship()
+    lines: Mapped[list[ReturnLine]] = relationship(back_populates="ret", cascade="all, delete-orphan")
+
+
+class ReturnLine(Base):
+    __tablename__ = "return_lines"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    return_id: Mapped[int] = mapped_column(ForeignKey("returns.id", ondelete="CASCADE"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
+    qty: Mapped[int] = mapped_column(Integer)
+    restocked_qty: Mapped[int] = mapped_column(Integer, default=0)
+    scrapped_qty: Mapped[int] = mapped_column(Integer, default=0)
+
+    ret: Mapped[ReturnOrder] = relationship(back_populates="lines")
     product: Mapped[Product] = relationship()
 
 

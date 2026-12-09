@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
-from .models import AuditEntry, Order, PurchaseOrder, User
+from .models import AuditEntry, Order, PurchaseOrder, ReturnOrder, User
 
 
 class LoginIn(BaseModel):
@@ -208,7 +209,30 @@ class POCreateIn(BaseModel):
 
 
 class POReceiveIn(BaseModel):
-    lines: dict[int, int] | None = None  # PO line id -> units received; omit to receive everything outstanding
+    lines: dict[int, int] | None = None  # PO line id -> good units received; omit to receive everything outstanding
+    damaged: dict[int, int] | None = None  # PO line id -> units that arrived broken (recorded, never stocked)
+    location_id: int | None = None  # put every good unit in this bin instead of the automatic put-away
+
+
+class POCloseShortIn(BaseModel):
+    note: str | None = Field(default=None, max_length=200)
+
+
+class ReturnCreateIn(BaseModel):
+    order_id: int
+    lines: list[LineIn] = Field(min_length=1, max_length=100)
+    reason: Literal["damaged", "wrong_item", "not_needed", "late", "other"] = "other"
+    note: str | None = Field(default=None, max_length=255)
+    warehouse_id: int | None = None  # where it comes back to; default: the site it shipped from
+
+
+class ReturnDecisionIn(BaseModel):
+    restock: int = Field(ge=0, le=10_000)
+    scrap: int = Field(default=0, ge=0, le=10_000)
+
+
+class ReturnReceiveIn(BaseModel):
+    lines: dict[int, ReturnDecisionIn] | None = None  # return line id -> what to do; omit to restock everything
 
 
 class ObservationIn(BaseModel):
@@ -258,7 +282,18 @@ def po_out(po: PurchaseOrder) -> dict:
         "units": sum(l.qty for l in po.lines),
         "value": round(sum(l.qty * l.product.unit_cost for l in po.lines), 2),
         "lines": [{"id": l.id, "product_id": l.product_id, "sku": l.product.sku, "name": l.product.name,
-                   "qty": l.qty, "received_qty": l.received_qty} for l in po.lines],
+                   "qty": l.qty, "received_qty": l.received_qty, "damaged_qty": l.damaged_qty} for l in po.lines],
+    }
+
+
+def return_out(r: ReturnOrder) -> dict:
+    return {
+        "id": r.id, "number": r.number, "order_id": r.order_id, "order": r.order.number if r.order else None,
+        "customer": r.customer, "warehouse_id": r.warehouse_id, "warehouse": r.warehouse.code if r.warehouse else None,
+        "status": r.status, "reason": r.reason, "note": r.note, "created_at": iso(r.created_at),
+        "received_at": iso(r.received_at), "units": sum(l.qty for l in r.lines),
+        "lines": [{"id": l.id, "product_id": l.product_id, "sku": l.product.sku, "name": l.product.name, "qty": l.qty,
+                   "restocked_qty": l.restocked_qty, "scrapped_qty": l.scrapped_qty} for l in r.lines],
     }
 
 

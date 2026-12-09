@@ -15,6 +15,7 @@ const INVALIDATES: Record<string, string[]> = {
   activity: ["activity", "order", "dashboard", "notifications", "home"],
   forecast: ["forecast", "suggestions", "inventory"],
   vision: ["vision", "floor"],
+  return: ["returns", "order", "dashboard"],
 };
 
 /**

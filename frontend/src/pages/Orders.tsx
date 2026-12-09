@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, Plus, Search, X } from "lucide-react";
+import { FileText, Plus, Search, X, Undo2 } from "lucide-react";
 import { api, post } from "../api";
 import { useAuth } from "../auth";
 import { useToast } from "../components/Toasts";
@@ -109,6 +109,7 @@ function OrderDrawer({ id, onClose }: { id: number; onClose: () => void }) {
     <Drawer title={o.number} badge={<OrderStatusPill status={o.status} />} onClose={onClose}
       footer={<>
         <Link className="btn" to={`/orders/${id}/slip`}><FileText />Packing slip</Link>
+        {can("operator") && o.status === "shipped" && <Link className="btn" to={`/returns?order=${id}`}><Undo2 />Start a return</Link>}
         {can("operator") && o.status === "picked" && <button className="btn primary" disabled={act.isPending} onClick={() => act.mutate({ path: `/api/orders/${id}/ship` })}>Mark as shipped</button>}
         {can("operator") && cancellable && <button className="btn danger" disabled={act.isPending} onClick={() => confirm(`Cancel ${o.number}? Reserved stock will be released.`) && act.mutate({ path: `/api/orders/${id}/cancel` })}><X />Cancel order</button>}
       </>}>

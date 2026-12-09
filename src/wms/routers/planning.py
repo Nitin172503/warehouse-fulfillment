@@ -12,7 +12,7 @@ from warehouse.forecasting import backtest
 
 from ..db import get_db, utcnow
 from ..models import Forecast, Location, POLine, Product, PurchaseOrder, Role, User, VisionObservation, Warehouse
-from ..schemas import ObservationIn, POCreateIn, POReceiveIn, iso, po_out
+from ..schemas import ObservationIn, POCloseShortIn, POCreateIn, POReceiveIn, iso, po_out
 from ..security import current_user, require
 from ..services import forecasting, purchasing, vision
 
@@ -67,9 +67,25 @@ def cancel_po(po_id: int, user: User = Depends(require(Role.manager)), db: Sessi
 @router.post("/purchase-orders/{po_id}/receive")
 def receive_po(po_id: int, body: POReceiveIn, user: User = Depends(require(Role.operator)), db: Session = Depends(get_db)):
     po = _po_or_404(db, po_id)
-    received = purchasing.receive(db, po, body.lines, user=user)
+    location = None
+    if body.location_id is not None:
+        location = db.get(Location, body.location_id)
+        if not location:
+            raise HTTPException(404, "Bin not found.")
+    result = purchasing.receive(db, po, body.lines, user=user, damaged=body.damaged, location=location)
     db.commit()
-    return {**po_out(po), "received_now": received}
+    return {**po_out(po), "received_now": result["received"], "damaged_now": result["damaged"],
+            "put_away": result["put_away"]}
+
+
+@router.post("/purchase-orders/{po_id}/close-short")
+def close_po_short(po_id: int, body: POCloseShortIn | None = None, user: User = Depends(require(Role.manager)),
+                   db: Session = Depends(get_db)):
+    """Stop waiting for the rest of a delivery the supplier won't send."""
+    po = _po_or_404(db, po_id)
+    missing = purchasing.close_short(db, po, user, body.note if body else None)
+    db.commit()
+    return {**po_out(po), "written_off": missing}
 
 
 # --- forecasting ---------------------------------------------------------------

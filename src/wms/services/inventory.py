@@ -102,8 +102,10 @@ def put_away_location(db: Session, warehouse: Warehouse, product: Product) -> Lo
 
 
 def receive(db: Session, warehouse: Warehouse, product: Product, qty: int, *, actor: str, user: User | None = None,
-            reference: str | None = None, location: Location | None = None) -> list[Stock]:
-    """Put `qty` away (split across bins if needed). With `location`, everything goes there."""
+            reference: str | None = None, location: Location | None = None, kind: str = "receipt",
+            note: str | None = None) -> list[tuple[Stock, int]]:
+    """Put `qty` away (split across bins if needed). With `location`, everything goes there.
+    Returns (bin row, units put there) for each bin used."""
     if qty <= 0:
         raise StockError("quantity must be positive")
     plan = [(location, qty)] if location else put_away_plan(db, warehouse, product, qty)
@@ -111,8 +113,8 @@ def receive(db: Session, warehouse: Warehouse, product: Product, qty: int, *, ac
     for loc, take in plan:
         stock = stock_row(db, loc.id, product.id, lock=True)
         stock.on_hand += take
-        record_movement(db, stock, take, "receipt", actor=actor, user=user, reference=reference)
-        rows.append(stock)
+        record_movement(db, stock, take, kind, actor=actor, user=user, reference=reference, note=note)
+        rows.append((stock, take))
     return rows
 
 
