@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import audit
 from ..db import get_db, utcnow
-from ..models import ROLE_RANK, Location, Product, Role, StockCount, User
-from ..schemas import CountCreateIn, CountSubmitIn, DecisionIn, InventorySettingsIn
+from ..models import ROLE_RANK, Location, Product, Role, StockCount, User, Warehouse
+from ..schemas import AisleCountIn, CountCreateIn, CountSubmitIn, DecisionIn, InventorySettingsIn
 from ..security import current_user, require
 from ..services import counting
 from .inventory import count_out
@@ -80,6 +80,26 @@ def schedule(user: User = Depends(require(Role.manager)), db: Session = Depends(
     n = counting.schedule_cycle_counts(db)
     db.commit()
     return {"scheduled": n}
+
+
+@router.get("/counts/aisles")
+def list_aisles(warehouse_id: int, _: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Aisles of one site, to choose which to count in full."""
+    wh = db.get(Warehouse, warehouse_id)
+    if not wh:
+        raise HTTPException(404, "Warehouse not found.")
+    return {"warehouse": wh.code, "aisles": counting.aisles(db, wh)}
+
+
+@router.post("/counts/aisle")
+def count_aisles(body: AisleCountIn, user: User = Depends(require(Role.manager)), db: Session = Depends(get_db)):
+    """Add every stocked bin in the chosen aisles to today's count list."""
+    wh = db.get(Warehouse, body.warehouse_id)
+    if not wh:
+        raise HTTPException(404, "Warehouse not found.")
+    result = counting.schedule_aisles(db, wh, body.aisles, user=user)
+    db.commit()
+    return result
 
 
 @router.post("/counts/{count_id}/submit")
