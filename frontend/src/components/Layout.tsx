@@ -1,9 +1,10 @@
 import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { Spinner } from "./ui";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { useInstall } from "../pwa";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, AppWindow, BarChart3, CalendarClock, DatabaseBackup, Barcode as BarcodeIcon, Boxes, Contact, ClipboardCheck, ClipboardList, Factory, Info, LayoutDashboard, LineChart, LogOut, Menu, Plug, Monitor, Moon, Package, PackageOpen, ScanLine, Undo2, Search, Settings, ShoppingCart, Sun, TrendingDown, UserCog, Users, Warehouse } from "lucide-react";
+import { Activity, AppWindow, BarChart3, CalendarClock, DatabaseBackup, Barcode as BarcodeIcon, Boxes, Contact, ClipboardCheck, ClipboardList, Factory, HelpCircle, Info, LayoutDashboard, LineChart, LogOut, Menu, Plug, Monitor, Moon, Package, PackageOpen, ScanLine, Undo2, Search, Settings, ShoppingCart, Sun, TrendingDown, UserCog, Users, Warehouse } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useLiveUpdates } from "../realtime";
@@ -89,6 +90,7 @@ export function Layout() {
           {link("/activity", <Activity />, "Activity log")}
           {can("admin") && link("/users", <Users />, "Users", dash?.kpis.people_waiting)}
           {can("admin") && link("/settings", <Settings />, "Settings")}
+          {link("/help", <HelpCircle />, "Help")}
         </nav>
         <div className="side-foot">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -115,7 +117,7 @@ export function Layout() {
           </span>
         </div>
         <main className="main">
-          <Suspense fallback={<Spinner />}><Outlet /></Suspense>
+          <ErrorBoundary key={loc.pathname}><Suspense fallback={<Spinner />}><Outlet /></Suspense></ErrorBoundary>
           <CommandPalette open={palette} onClose={() => setPalette(false)} />
           <nav className="bottom-nav" aria-label="Quick navigation">
             <NavLink to="/" end><LayoutDashboard /><span>Home</span></NavLink>

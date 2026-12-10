@@ -23,6 +23,7 @@ const ReturnsPage = lazyPage(() => import("./pages/Returns"), "ReturnsPage");
 const LabelsPage = lazyPage(() => import("./pages/Labels"), "LabelsPage");
 const ReportsPage = lazyPage(() => import("./pages/Reports"), "ReportsPage");
 const ShrinkPage = lazyPage(() => import("./pages/Shrink"), "ShrinkPage");
+const HelpPage = lazyPage(() => import("./pages/Help"), "HelpPage");
 const ExpiryPage = lazyPage(() => import("./pages/Expiry"), "ExpiryPage");
 const BackupPage = lazyPage(() => import("./pages/Backup"), "BackupPage");
 const IntegrationsPage = lazyPage(() => import("./pages/Integrations"), "IntegrationsPage");
@@ -83,6 +84,7 @@ export function App() {
         <Route path="backup" element={<BackupPage />} />
         {can("manager") && <Route path="integrations" element={<IntegrationsPage />} />}
         <Route path="account" element={<AccountPage />} />
+        <Route path="help" element={<HelpPage />} />
         {can("admin") && <Route path="users" element={<UsersPage />} />}
         {can("admin") && <Route path="settings" element={<SettingsPage />} />}
         <Route path="*" element={<div className="center"><div><h2>Page not found</h2><Link to="/">Back to the dashboard</Link></div></div>} />

@@ -27,6 +27,7 @@ const PAGES: { label: string; link: string; role: Role; words?: string }[] = [
   { label: "Backup & export", link: "/backup", role: "manager", words: "backup download export csv excel xlsx zip copy data" },
   { label: "Integrations", link: "/integrations", role: "manager", words: "robots cameras forecasting agents scanner email database simulator status" },
   { label: "Activity log", link: "/activity", role: "viewer", words: "audit history" },
+  { label: "Help", link: "/help", role: "viewer", words: "how to guide manual instructions faq support" },
   { label: "Account", link: "/account", role: "viewer", words: "password profile" },
   { label: "Users", link: "/users", role: "admin", words: "people team invite" },
   { label: "Settings", link: "/settings", role: "admin", words: "rules roles" },

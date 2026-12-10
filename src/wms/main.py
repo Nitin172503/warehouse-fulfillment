@@ -9,6 +9,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
+from uuid import uuid4
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
@@ -17,6 +18,7 @@ from sqlalchemy import text
 
 from . import db as database
 from .config import Settings, get_settings
+from .headers import security_headers
 from .realtime import hub
 from .routers import (auth, backup, counts, lots, customers, insights, integrations, inventory, orders, planning, reports,
                       returns, warehouses, workspace)
@@ -164,6 +166,28 @@ def create_app(settings: Settings | None = None, *, start_background: bool = Tru
               integrations, returns, backup, lots):
         app.include_router(r.router)
 
+    # --- browser security headers -----------------------------------------
+    dist = (ROOT / settings.frontend_dist) if not Path(settings.frontend_dist).is_absolute() else Path(settings.frontend_dist)
+    common_headers, csp = security_headers(dist, https=settings.cookie_secure)
+
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        for k, v in common_headers.items():
+            response.headers.setdefault(k, v)
+        if not request.url.path.startswith(("/api/docs", "/api/openapi.json")):
+            response.headers.setdefault("Content-Security-Policy", csp)
+        return response
+
+    @app.exception_handler(Exception)
+    async def unexpected(request: Request, exc: Exception):
+        # Log the details for the administrator; show people a plain message instead of a stack trace.
+        ref = uuid4().hex[:8]
+        log.exception("Unexpected error %s on %s %s", ref, request.method, request.url.path)
+        return JSONResponse({"detail": f"Something went wrong on our side. Please try again. "
+                                       f"If it keeps happening, tell your administrator (reference {ref})."},
+                            status_code=500)
+
     @app.exception_handler(OrderError)
     @app.exception_handler(POError)
     @app.exception_handler(StockError)
@@ -195,7 +219,6 @@ def create_app(settings: Settings | None = None, *, start_background: bool = Tru
             hub.disconnect(socket)
 
     # --- the React app ------------------------------------------------------
-    dist = (ROOT / settings.frontend_dist) if not Path(settings.frontend_dist).is_absolute() else Path(settings.frontend_dist)
     if (dist / "assets").is_dir():
         app.mount("/assets", ImmutableFiles(directory=dist / "assets"), name="assets")
 
