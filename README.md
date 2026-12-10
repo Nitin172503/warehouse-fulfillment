@@ -191,14 +191,17 @@ front end, and builds the Docker image.
 3. Open the `onrender.com` URL and sign in with your admin email. Migrations and starter data load on the
    first start.
 
-**Going live.** Set `WMS_DEMO=0` in Render → Environment. On the next start the demo accounts are
-disabled (their sessions end), and generated customer orders, simulated cameras and shrinkage, and the
-autopilot stop. Your data stays, and robots keep running unless `WMS_SIMULATE_ROBOTS=0` (then people pick
-with the Scanner page). Setting `WMS_DEMO=1` again re-enables the demo accounts.
+**Demo mode.** The blueprint sets `WMS_DEMO=0`: only your admin and the people you add can sign in. Setting
+`WMS_DEMO=1` turns on a public showcase (shared demo accounts, generated customer orders, simulated cameras and
+shrinkage, the autopilot). Turning it off again disables the demo accounts and ends their sessions; your data
+stays. Robots keep running unless `WMS_SIMULATE_ROBOTS=0` (then people pick with the Scanner page).
 
-The blueprint enables demo mode for a public showcase. For real use, set `WMS_DEMO=0`: the demo accounts
-and simulated orders go away and only your admin (and the people you add) can sign in. Free Render instances sleep after ~15 idle minutes;
-the background worker pauses while asleep.
+**Before real people use it**, work through [docs/GO-LIVE.md](docs/GO-LIVE.md): auto-deploy, environment,
+admin password, email, your data, people, backups, and what the free plan's sleeping means. Free Render
+instances sleep after ~15 idle minutes, and the background worker pauses while asleep.
+
+**Help for users.** The app has a **Help** page (in the menu, or ⌘K → "help") with step-by-step guides for
+everyday jobs, filtered to what each person's role can do.
 
 ## The simulator
 
@@ -211,5 +214,6 @@ share links, progress saved in the browser).
 
 - Robots don't avoid each other (no multi-robot path reservation); one order per trip (no batch picking).
 - Bin capacity is in units (not volume or weight); no slotting optimisation; transfers between sites are instant (no in-transit stock).
-- Shipping cost is straight-line distance; no carrier integration, labels or cut-off times.
+- Shipping cost is straight-line distance; no carrier integration, shipping labels or cut-off times.
+- Lots and expiry dates are tracked per bin. Serial numbers are not tracked.
 - Single-tenant: one company per deployment.
