@@ -1,5 +1,11 @@
 # Warehouse Inventory & Fulfillment
 
+### 🔗 Live website: [warehouse-wms-yh3k.onrender.com](https://warehouse-wms-yh3k.onrender.com)
+
+The live app needs an account: request one from its sign-in page. It runs on a free server, so the first
+visit can take about a minute to load. To try something without an account, open the
+[simulator](https://nitin172503.github.io/warehouse-fulfillment/), which runs in your browser.
+
 A full-stack warehouse management system: **robots pick items**, **shelf cameras check stock**,
 **ML forecasts demand**, and **agents route and reroute orders**. People sign in with roles and
 work on real, persistent data in PostgreSQL. The front end updates live.
@@ -8,7 +14,7 @@ This repo has two apps that share one set of Python algorithms:
 
 | | What it is | Stack | Where |
 |---|---|---|---|
-| **Warehouse Control** (`src/wms`, `frontend/`) | The real system: accounts, orders, stock ledger, purchase orders, robots, cameras, forecasts | FastAPI · PostgreSQL · SQLAlchemy/Alembic · React + TypeScript · WebSockets | Docker / Render |
+| **Warehouse Control** (`src/wms`, `frontend/`) | The real system: accounts, orders, stock ledger, purchase orders, robots, cameras, forecasts | FastAPI · PostgreSQL · SQLAlchemy/Alembic · React + TypeScript · WebSockets | [Live website](https://warehouse-wms-yh3k.onrender.com) (Render) |
 | **Simulator** (`src/warehouse`) | A self-contained simulation of the same network, for exploring scenarios | Python engine; runs in the browser via Pyodide | [GitHub Pages](https://nitin172503.github.io/warehouse-fulfillment/) |
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Nitin172503/warehouse-fulfillment)
