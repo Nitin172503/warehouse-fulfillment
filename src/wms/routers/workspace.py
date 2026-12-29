@@ -135,8 +135,8 @@ def search(q: str = Query(min_length=1, max_length=80), user: User = Depends(cur
     """One box for everything: orders, products, bins (SITE-BIN), and people (admins)."""
     term = q.strip()
     like = f"%{term}%"
-    orders = [{"id": o.id, "label": o.number, "sub": f"{o.customer} · {o.status}", "link": f"/orders?id={o.id}"}
-              for o in db.scalars(select(Order).where(or_(Order.number.ilike(like), Order.customer.ilike(like)))
+    orders = [{"id": o.id, "label": o.number, "sub": o.status if user.is_guest else f"{o.customer} · {o.status}", "link": f"/orders?id={o.id}"}
+              for o in db.scalars(select(Order).where(or_(Order.number.ilike(like), *([] if user.is_guest else [Order.customer.ilike(like)])))
                                   .order_by(Order.id.desc()).limit(6))]
     products = [{"id": p.id, "label": p.name, "sub": p.sku, "link": f"/inventory/{p.id}"}
                 for p in db.scalars(select(Product).where(or_(Product.sku.ilike(like), Product.name.ilike(like)))

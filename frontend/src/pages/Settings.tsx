@@ -31,9 +31,9 @@ export function SettingsPage() {
     onSuccess: () => { for (const k of ["inventory-settings", "inventory-alerts", "counts"]) qc.invalidateQueries({ queryKey: [k] }); toast("good", "Settings saved"); },
     onError: (e: Error) => toast("critical", "Couldn't save settings", e.message),
   });
-  const { data: authCfg } = useQuery({ queryKey: ["auth-settings"], queryFn: () => api<{ allow_signup: boolean }>("/api/settings/auth") });
+  const { data: authCfg } = useQuery({ queryKey: ["auth-settings"], queryFn: () => api<{ allow_signup: boolean; allow_guest: boolean }>("/api/settings/auth") });
   const signup = useMutation({
-    mutationFn: (allow: boolean) => patch("/api/settings/auth", { allow_signup: allow }),
+    mutationFn: (change: { allow_signup?: boolean; allow_guest?: boolean }) => patch("/api/settings/auth", change),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["auth-settings"] }); qc.invalidateQueries({ queryKey: ["auth-config"] }); toast("good", "Sign-in settings saved"); },
     onError: (e: Error) => toast("critical", "Couldn't save", e.message),
   });
@@ -70,9 +70,13 @@ export function SettingsPage() {
         <div className="card">
           <div className="card-head"><h3>Sign-in</h3></div>
           <label className="chk"><input type="checkbox" checked={!!authCfg?.allow_signup} disabled={!authCfg || signup.isPending}
-            onChange={(e) => signup.mutate(e.target.checked)} /> Let people request an account on the sign-up page</label>
+            onChange={(e) => signup.mutate({ allow_signup: e.target.checked })} /> Let people request an account on the sign-up page</label>
           <p className="hint" style={{ fontSize: 12, color: "var(--text-muted)" }}>Requests can't sign in until you approve them on the Users page and pick their role.
             Sign-in pages: <code>/login</code> for everyone, <code>/admin/login</code> for administrators.</p>
+          <label className="chk"><input type="checkbox" checked={!!authCfg?.allow_guest} disabled={!authCfg || signup.isPending}
+            onChange={(e) => signup.mutate({ allow_guest: e.target.checked })} /> Let anyone look around as a guest, without an account</label>
+          <p className="hint" style={{ fontSize: 12, color: "var(--text-muted)" }}>Guests can't change anything. The names and contact details of customers, staff and suppliers
+            are hidden, and so are notes. They do see products, unit costs, stock levels and values, orders, forecasts and reports.</p>
         </div>
         <EmailCard />
         <VersionCard />

@@ -9,6 +9,7 @@ interface AuthState {
   loading: boolean;
   login: (email: string, password: string, opts?: { admin?: boolean }) => Promise<User>;
   adopt: (user: User) => void;
+  enterAsGuest: () => Promise<User>;
   logout: () => Promise<void>;
   can: (role: Role) => boolean;
 }
@@ -40,6 +41,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Use a session the server already started (after setting a password from a link). */
   const adopt = useCallback((u: User) => { qc.clear(); setUser(u); }, [qc]);
 
+  const enterAsGuest = useCallback(async () => {
+    const r = await post<{ user: User }>("/api/auth/guest");
+    adopt(r.user);
+    return r.user;
+  }, [adopt]);
+
   const logout = useCallback(async () => {
     await post("/api/auth/logout").catch(() => undefined);
     qc.clear();
@@ -48,7 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const can = useCallback((role: Role) => atLeast(user?.role, role), [user]);
 
-  return <AuthContext.Provider value={{ user, loading, login, adopt, logout, can }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, loading, login, adopt, enterAsGuest, logout, can }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {

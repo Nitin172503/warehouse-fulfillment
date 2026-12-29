@@ -2,9 +2,10 @@
 
 ### 🔗 Live website: [warehouse-wms-yh3k.onrender.com](https://warehouse-wms-yh3k.onrender.com)
 
-The live app needs an account: request one from its sign-in page. It runs on a free server, so the first
-visit can take about a minute to load. To try something without an account, open the
-[simulator](https://nitin172503.github.io/warehouse-fulfillment/), which runs in your browser.
+Choose **Look around as a guest** on the sign-in page (view only, personal details hidden) or request an
+account there. (No guest button? The administrator has switched it off.) The app runs on a free server, so
+the first visit can take about a minute to load. The
+[simulator](https://nitin172503.github.io/warehouse-fulfillment/) runs in your browser and needs no account.
 
 A full-stack warehouse management system: **robots pick items**, **shelf cameras check stock**,
 **ML forecasts demand**, and **agents route and reroute orders**. People sign in with roles and

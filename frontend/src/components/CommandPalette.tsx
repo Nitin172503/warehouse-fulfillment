@@ -32,6 +32,7 @@ const PAGES: { label: string; link: string; role: Role; words?: string }[] = [
   { label: "Users", link: "/users", role: "admin", words: "people team invite" },
   { label: "Settings", link: "/settings", role: "admin", words: "rules roles" },
 ];
+const MEMBERS_ONLY = ["/customers", "/account"]; // not shown to guests
 const ACTIONS: { label: string; link: string; role: Role }[] = [
   { label: "New order", link: "/orders?new=1", role: "operator" },
   { label: "New customer", link: "/customers?new=1", role: "operator" },
@@ -45,7 +46,7 @@ const ACTIONS: { label: string; link: string; role: Role }[] = [
 /** Cmd/Ctrl+K: jump to any page, action, order, product, bin or person. */
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const nav = useNavigate();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const [q, setQ] = useState("");
   const [term, setTerm] = useState("");
   const [sel, setSel] = useState(0);
@@ -58,7 +59,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const items = useMemo<Item[]>(() => {
     const t = q.trim().toLowerCase();
     const match = (s: string) => !t || s.toLowerCase().includes(t);
-    const pages = PAGES.filter((p) => can(p.role) && match(`${p.label} ${p.words ?? ""}`))
+    const pages = PAGES.filter((p) => can(p.role) && !(user?.guest && MEMBERS_ONLY.includes(p.link)) && match(`${p.label} ${p.words ?? ""}`))
       .map((p) => ({ key: `p${p.link}`, label: p.label, link: p.link, group: "Pages", icon: <FileText /> }));
     const actions = ACTIONS.filter((a) => can(a.role) && match(a.label))
       .map((a) => ({ key: `a${a.label}`, label: a.label, link: a.link, group: "Actions", icon: <Zap /> }));
@@ -69,7 +70,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       ...data.people.map((h) => ({ key: `u${h.id}`, label: h.label, sub: h.sub, link: h.link, group: "People", icon: <UserIcon /> })),
     ] : [];
     return [...hits, ...actions, ...pages].slice(0, 24);
-  }, [q, data, can]);
+  }, [q, data, can, user]);
   useEffect(() => setSel(0), [items.length]);
 
   if (!open) return null;

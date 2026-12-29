@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Download, PackageX, Printer, TrendingDown, TrendingUp } from "lucide-react";
 import { api } from "../api";
+import { useAuth } from "../auth";
 import { LineChart } from "../components/LineChart";
 import { ErrorBox, Kpi, PageHead, Segmented, Spinner } from "../components/ui";
 import { actorLabel, fmtDateTime, fmtDay, fmtInt, fmtMoney, timeAgo } from "../format";
@@ -25,12 +26,13 @@ const Net = ({ v }: { v: number }) => <b style={{ color: v < 0 ? "var(--critical
 
 /** Shrink: stock lost or found by counts, cameras and short picks, in units and money. */
 export function ShrinkPage() {
+  const { user } = useAuth();
   const [days, setDays] = useState<"7" | "30" | "90">("30");
   const [site, setSite] = useState<number | "">("");
   const qs = `days=${days}${site ? `&warehouse_id=${site}` : ""}`;
   const { data: whs } = useQuery({ queryKey: ["warehouses"], queryFn: () => api<Warehouse[]>("/api/warehouses") });
   const { data: r, error } = useQuery({ queryKey: ["shrink", days, site], queryFn: () => api<Shrink>(`/api/reports/shrink?${qs}`), placeholderData: (p) => p });
-  const Csv = ({ what }: { what: string }) => <a className="btn sm no-print" href={`/api/reports/shrink/export?${qs}&what=${what}`}><Download />CSV</a>;
+  const Csv = ({ what }: { what: string }) => user?.guest ? null : <a className="btn sm no-print" href={`/api/reports/shrink/export?${qs}&what=${what}`}><Download />CSV</a>;
   if (error) return <ErrorBox error={error} />;
   if (!r) return <Spinner />;
   const s = r.summary, w = r.written_off;

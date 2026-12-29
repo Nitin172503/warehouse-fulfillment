@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Spinner } from "./ui";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useInstall } from "../pwa";
@@ -12,7 +12,7 @@ import { useRoleLabels } from "../roles";
 import { CommandPalette } from "./CommandPalette";
 import { NotificationBell } from "./Notifications";
 import { useTheme, type ThemeChoice } from "../theme";
-import type { Dashboard } from "../types";
+import type { AuthConfig, Dashboard } from "../types";
 
 function ThemeSwitch() {
   const [choice, setChoice] = useTheme();
@@ -31,6 +31,23 @@ function DemoBadge() {
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} onBlur={() => setTimeout(() => setOpen(false), 150)}><Info size={12} />Demo</button>
       {open && <span className="popover" role="note">Demo mode: orders arrive automatically, robots and cameras are simulated, and an autopilot ships orders and approves and receives purchase orders after a few minutes.</span>}
     </span>
+  );
+}
+
+/** Tells guests what they're seeing and how to get further. */
+function GuestBar() {
+  const { logout } = useAuth();
+  const nav = useNavigate();
+  const { data: cfg } = useQuery({ queryKey: ["auth-config"], queryFn: () => api<AuthConfig>("/api/auth/config"), staleTime: 60_000 });
+  const leave = async (to: string) => { await logout(); nav(to, { replace: true }); };
+  return (
+    <div className="guest-bar no-print" role="note">
+      <span><b>You're looking around as a guest.</b> Nothing can be changed, and the names and details of customers, staff and suppliers are hidden.</span>
+      <div>
+        {cfg?.allow_signup && <button className="btn sm" onClick={() => leave("/signup")}>Request an account</button>}
+        <button className="btn sm primary" onClick={() => leave("/login")}>Sign in</button>
+      </div>
+    </div>
   );
 }
 
@@ -63,13 +80,13 @@ export function Layout() {
         <div className="brand"><div className="logo"><Warehouse size={18} /></div><div>Warehouse Control<small>Inventory & fulfillment {cfg?.demo && <DemoBadge />}</small></div></div>
         <div className="side-tools">
           <button className="search-btn" onClick={() => setPalette(true)} aria-label="Search (Command K)"><Search /><span>Search</span><kbd>⌘K</kbd></button>
-          <NotificationBell />
+          {!user?.guest && <NotificationBell />}
         </div>
         <nav className="nav">
           {link("/", <LayoutDashboard />, "Dashboard")}
           <div className="nav-group">Operations</div>
           {link("/orders", <ShoppingCart />, "Orders", dash?.kpis.backordered)}
-          {link("/customers", <Contact />, "Customers")}
+          {!user?.guest && link("/customers", <Contact />, "Customers")}
           {link("/inventory", <Boxes />, "Inventory", dash?.kpis.low_stock)}
           {link("/receiving", <PackageOpen />, "Receiving")}
           {link("/returns", <Undo2 />, "Returns")}
@@ -100,9 +117,9 @@ export function Layout() {
           <InstallButton />
           <div className="userbox">
             <div className="avatar" aria-hidden>{user?.name.slice(0, 1).toUpperCase()}</div>
-            <div className="who"><b>{user?.name}</b><span>{roleName(user?.role)}</span></div>
-            <NavLink to="/account" className="btn ghost icon" style={{ marginLeft: "auto" }} title="Account" aria-label="Account settings"><UserCog /></NavLink>
-            <button className="btn ghost icon" onClick={logout} title="Sign out" aria-label="Sign out"><LogOut /></button>
+            <div className="who"><b>{user?.name}</b><span>{user?.guest ? "View only" : roleName(user?.role)}</span></div>
+            {!user?.guest && <NavLink to="/account" className="btn ghost icon" style={{ marginLeft: "auto" }} title="Account" aria-label="Account settings"><UserCog /></NavLink>}
+            <button className="btn ghost icon" style={user?.guest ? { marginLeft: "auto" } : undefined} onClick={logout} title={user?.guest ? "Leave guest view" : "Sign out"} aria-label={user?.guest ? "Leave guest view" : "Sign out"}><LogOut /></button>
           </div>
         </div>
       </aside>
@@ -113,10 +130,11 @@ export function Layout() {
           <b>Warehouse Control</b>
           <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 4 }}>
             <button className="btn ghost icon" onClick={() => setPalette(true)} aria-label="Search"><Search /></button>
-            <NotificationBell />
+            {!user?.guest && <NotificationBell />}
           </span>
         </div>
         <main className="main">
+          {user?.guest && <GuestBar />}
           <ErrorBoundary key={loc.pathname}><Suspense fallback={<Spinner />}><Outlet /></Suspense></ErrorBoundary>
           <CommandPalette open={palette} onClose={() => setPalette(false)} />
           <nav className="bottom-nav" aria-label="Quick navigation">

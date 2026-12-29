@@ -30,13 +30,13 @@ def _return_or_404(db: Session, return_id: int) -> ReturnOrder:
 @router.get("/returns")
 def list_returns(status: str | None = None, q: str | None = Query(default=None, max_length=80),
                  limit: int = Query(default=100, ge=1, le=500),
-                 _: User = Depends(current_user), db: Session = Depends(get_db)):
+                 me: User = Depends(current_user), db: Session = Depends(get_db)):
     query = select(ReturnOrder)
     if status:
         query = query.where(ReturnOrder.status.in_(status.split(",")))
     if q:
         like = f"%{q.strip()}%"
-        query = query.where(or_(ReturnOrder.number.ilike(like), ReturnOrder.customer.ilike(like),
+        query = query.where(or_(ReturnOrder.number.ilike(like), *([] if me.is_guest else [ReturnOrder.customer.ilike(like)]),
                                 ReturnOrder.order_id.in_(select(Order.id).where(Order.number.ilike(like)))))
     counts = dict(db.execute(select(ReturnOrder.status, func.count()).group_by(ReturnOrder.status)).all())
     rows = db.scalars(_with_details(query).order_by(ReturnOrder.id.desc()).limit(limit))

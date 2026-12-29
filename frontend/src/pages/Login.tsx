@@ -76,7 +76,7 @@ function DemoAccounts({ cfg, roles, onPick, busy }: { cfg?: AuthConfig; roles: R
 }
 
 function SignInForm({ admin }: { admin?: boolean }) {
-  const { login } = useAuth();
+  const { login, enterAsGuest } = useAuth();
   const { data: cfg } = useConfig();
   const done = useAfterLogin(admin ? "/users" : "/");
   const [email, setEmail] = useState("");
@@ -90,6 +90,12 @@ function SignInForm({ admin }: { admin?: boolean }) {
     catch (err) { setError(err instanceof Error ? err.message : "Sign-in failed."); }
     finally { setBusy(false); }
   };
+  const lookAround = async () => {
+    setBusy(true); setError("");
+    try { await enterAsGuest(); done(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Couldn't open the guest view."); }
+    finally { setBusy(false); }
+  };
   return (
     <>
       <form className="card" onSubmit={submit} style={{ padding: 24 }}>
@@ -101,6 +107,10 @@ function SignInForm({ admin }: { admin?: boolean }) {
         <PasswordInput id="password" value={password} onChange={setPassword} autoComplete="current-password" />
         <div className="form-err" role="alert">{error}</div>
         <button className="btn primary" style={{ width: "100%" }} disabled={busy}>{busy ? "Signing in…" : admin ? "Sign in as administrator" : "Sign in"}</button>
+        {!admin && cfg?.allow_guest && <div className="guest-entry">
+          <button type="button" className="btn" disabled={busy} onClick={lookAround}><Eye />Look around as a guest</button>
+          <span className="hint">No account needed. View only, with personal details hidden.</span>
+        </div>}
         <div className="login-links">
           <Link to="/forgot">Forgot your password?</Link>
           {!admin && cfg?.allow_signup && <Link to="/signup">Request an account</Link>}

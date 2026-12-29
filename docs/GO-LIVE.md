@@ -45,6 +45,9 @@ to show.
 
 - [ ] Users → Invite each person with the right role: **Viewer** (look only), **Operator** (day-to-day work),
       **Manager** (approvals, write-offs, backups), **Administrator** (people and settings).
+- [ ] Optional: Settings → Sign-in → **Let anyone look around as a guest**. It's off by default. Guests can only
+      view; customer, staff and supplier details and notes are hidden, but products, costs, stock and orders are
+      visible to anyone with the link.
 - [ ] Point them to **Help** in the menu. It has step-by-step guides, filtered to what their role can do.
 - [ ] Phones and tablets: open the site and use *Install app* / *Add to Home Screen*.
 

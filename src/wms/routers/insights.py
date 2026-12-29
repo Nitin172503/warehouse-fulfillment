@@ -9,6 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db, utcnow
+from ..guest import ACTIVITY_ENTITIES
 from ..models import AuditEntry, Location, Order, PickJob, Product, PurchaseOrder, Robot, Stock, StockCount, User, Warehouse
 from ..schemas import audit_out
 from ..security import current_user
@@ -153,10 +154,12 @@ def activity(
     level: str | None = None,
     kind: str | None = Query(default=None, pattern="^(agents|people|exceptions)$"),
     q: str | None = Query(default=None, max_length=80),
-    _: User = Depends(current_user),
+    me: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
     query = select(AuditEntry)
+    if me.is_guest:
+        query = query.where(AuditEntry.entity.in_(ACTIVITY_ENTITIES))
     if before_id:
         query = query.where(AuditEntry.id < before_id)
     if level:
@@ -170,5 +173,5 @@ def activity(
         query = query.where(AuditEntry.level.in_(("warning", "critical")))
     if q:
         like = f"%{q}%"
-        query = query.where(or_(AuditEntry.summary.ilike(like), AuditEntry.entity_id.ilike(like)))
+        query = query.where(or_(AuditEntry.entity_id.ilike(like), *([] if me.is_guest else [AuditEntry.summary.ilike(like)])))
     return [audit_out(a) for a in db.scalars(query.order_by(AuditEntry.id.desc()).limit(limit))]
