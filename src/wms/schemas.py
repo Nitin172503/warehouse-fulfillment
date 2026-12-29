@@ -50,6 +50,7 @@ class ProfileIn(BaseModel):
 
 class AuthSettingsIn(BaseModel):
     allow_signup: bool | None = None
+    allow_guest: bool | None = None
     daily_summary: bool | None = None
 
 
@@ -263,6 +264,8 @@ def iso(dt: datetime | None) -> str | None:
 
 
 def user_status(u: User) -> str:
+    if u.is_guest:
+        return "active"
     if not u.approved:
         return "pending"
     if not u.is_active:
@@ -272,7 +275,7 @@ def user_status(u: User) -> str:
 
 def user_out(u: User) -> dict:
     return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "is_active": u.is_active,
-            "status": user_status(u), "reset_requested_at": iso(u.reset_requested_at),
+            "guest": u.is_guest, "status": user_status(u), "reset_requested_at": iso(u.reset_requested_at),
             "created_at": iso(u.created_at), "last_login_at": iso(u.last_login_at)}
 
 

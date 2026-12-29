@@ -114,6 +114,11 @@ const SECTIONS: Section[] = [
         "Send them the invite link (emailed for you if email is set up). They choose their own password.",
         "People can also ask for an account from the sign-in page; you approve them in Users.",
       ], words: "invite user team role permission access" },
+      { title: "Let visitors look around", role: "admin", link: "/settings", steps: [
+        "In Settings, under Sign-in, turn on “Let anyone look around as a guest”. A guest button appears on the sign-in page.",
+        "Guests can't change or download anything. Names, contact details and notes are hidden; stock, costs, orders and reports are visible.",
+        "Turn it off again at any time. Guests who are looking around lose access straight away.",
+      ], words: "guest visitor public demo view only share" },
       { title: "Set the rules", role: "admin", link: "/settings", steps: [
         "Settings holds which count differences need approval, how many bins to count each day, when to flag old counts, and how early to warn about expiry.",
       ], words: "settings rules approval threshold" },
@@ -128,7 +133,7 @@ const SECTIONS: Section[] = [
 const ROLE_NAMES: Record<Role, string> = { viewer: "everyone", operator: "operators", manager: "managers", admin: "administrators" };
 
 export function HelpPage() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const [q, setQ] = useState("");
   const sections = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -136,8 +141,8 @@ export function HelpPage() {
       const text = `${t.title} ${t.steps.join(" ")} ${t.words ?? ""}`.toLowerCase();
       return words.every((w) => text.includes(w));
     };
-    return SECTIONS.map((s) => ({ ...s, topics: s.topics.filter((t) => can(t.role) && match(t)) })).filter((s) => s.topics.length);
-  }, [q, can]);
+    return SECTIONS.map((s) => ({ ...s, topics: s.topics.filter((t) => can(t.role) && !(user?.guest && t.link === "/account") && match(t)) })).filter((s) => s.topics.length);
+  }, [q, can, user]);
 
   return (
     <>

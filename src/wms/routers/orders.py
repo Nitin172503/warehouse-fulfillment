@@ -24,7 +24,7 @@ def list_orders(
     warehouse_id: int | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    _: User = Depends(current_user),
+    me: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
     query = select(Order)
@@ -34,7 +34,8 @@ def list_orders(
         like = f"%{q.strip()}%"
         sku_match = select(OrderLine.order_id).join(Product, OrderLine.product_id == Product.id).where(
             or_(Product.sku.ilike(like), Product.name.ilike(like)))
-        query = query.where(or_(Order.number.ilike(like), Order.customer.ilike(like), Order.id.in_(sku_match)))
+        query = query.where(or_(Order.number.ilike(like), Order.id.in_(sku_match),
+                                *([] if me.is_guest else [Order.customer.ilike(like)])))
     if warehouse_id:
         query = query.where(Order.id.in_(select(Allocation.order_id).where(Allocation.warehouse_id == warehouse_id,
                                                                            Allocation.status != "cancelled")))

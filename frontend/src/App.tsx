@@ -64,7 +64,7 @@ export function App() {
         <Route index element={<DashboardPage />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="orders/:id/slip" element={<PackingSlipPage />} />
-        <Route path="customers" element={<CustomersPage />} />
+        {!user.guest && <Route path="customers" element={<CustomersPage />} />}
         <Route path="inventory" element={<InventoryPage />} />
         <Route path="inventory/:id" element={<ProductDetailPage />} />
         <Route path="counts" element={<CountsPage />} />
@@ -83,7 +83,7 @@ export function App() {
         <Route path="shrink" element={<ShrinkPage />} />
         <Route path="backup" element={<BackupPage />} />
         {can("manager") && <Route path="integrations" element={<IntegrationsPage />} />}
-        <Route path="account" element={<AccountPage />} />
+        {!user.guest && <Route path="account" element={<AccountPage />} />}
         <Route path="help" element={<HelpPage />} />
         {can("admin") && <Route path="users" element={<UsersPage />} />}
         {can("admin") && <Route path="settings" element={<SettingsPage />} />}

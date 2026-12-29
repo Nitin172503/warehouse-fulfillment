@@ -38,6 +38,7 @@ class OrderStatus(str, enum.Enum):
 
 class User(Base):
     __tablename__ = "users"
+    is_guest = False  # True only on the stand-in made by guest.guest_user(), which is never saved
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(120))

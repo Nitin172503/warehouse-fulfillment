@@ -18,6 +18,7 @@ from sqlalchemy import text
 
 from . import db as database
 from .config import Settings, get_settings
+from .guest import guard
 from .headers import security_headers
 from .realtime import hub
 from .routers import (auth, backup, counts, lots, customers, insights, integrations, inventory, orders, planning, reports,
@@ -170,6 +171,8 @@ def create_app(settings: Settings | None = None, *, start_background: bool = Tru
     dist = (ROOT / settings.frontend_dist) if not Path(settings.frontend_dist).is_absolute() else Path(settings.frontend_dist)
     common_headers, csp = security_headers(dist, https=settings.cookie_secure)
 
+    app.middleware("http")(guard)  # what guests may read; runs inside the headers middleware below
+
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):
         response = await call_next(request)
@@ -209,7 +212,7 @@ def create_app(settings: Settings | None = None, *, start_background: bool = Tru
         if not user:
             await socket.close(code=4401)
             return
-        await hub.connect(socket)
+        await hub.connect(socket, guest=user.is_guest)
         try:
             while True:
                 await socket.receive_text()  # clients send pings; we only push

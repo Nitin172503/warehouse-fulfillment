@@ -297,7 +297,7 @@ def transfer(body: TransferIn, user: User = Depends(require(Role.operator)), db:
 
 def _movements(db: Session, *, product_id: int | None = None, warehouse_id: int | None = None, kind: str | None = None,
                actor: str | None = None, reason: str | None = None, q: str | None = None, since: datetime | None = None,
-               until: datetime | None = None, before_id: int | None = None, limit: int = 100) -> list[dict]:
+               until: datetime | None = None, before_id: int | None = None, limit: int = 100, guest: bool = False) -> list[dict]:
     query = (select(StockMovement, Location.code, Product.sku, Product.name, Warehouse.code, StockLot.lot_code, StockLot.expiry_date)
              .join(Location, StockMovement.location_id == Location.id)
              .join(Product, StockMovement.product_id == Product.id)
@@ -311,12 +311,13 @@ def _movements(db: Session, *, product_id: int | None = None, warehouse_id: int 
         query = query.where(StockMovement.kind.in_(kind.split(",")))
     if reason:
         query = query.where(StockMovement.reason == reason)
-    if actor:
+    if actor and not guest:
         query = query.where(StockMovement.actor.ilike(f"%{actor}%"))
     if q:
         like = f"%{q}%"
         query = query.where(or_(Product.sku.ilike(like), Product.name.ilike(like), Location.code.ilike(like),
-                                StockMovement.reference.ilike(like), StockMovement.note.ilike(like), StockLot.lot_code.ilike(like)))
+                                StockMovement.reference.ilike(like), StockLot.lot_code.ilike(like),
+                                *([] if guest else [StockMovement.note.ilike(like)])))
     if since:
         query = query.where(StockMovement.created_at >= since)
     if until:
@@ -334,10 +335,10 @@ def movements(product_id: int | None = None, warehouse_id: int | None = None, ki
               actor: str | None = Query(default=None, max_length=80), reason: str | None = None,
               q: str | None = Query(default=None, max_length=80), since: datetime | None = None,
               until: datetime | None = None, before_id: int | None = None,
-              limit: int = Query(default=100, ge=1, le=500), _: User = Depends(current_user), db: Session = Depends(get_db)):
+              limit: int = Query(default=100, ge=1, le=500), me: User = Depends(current_user), db: Session = Depends(get_db)):
     """The stock ledger, newest first. Page with `before_id` (the last id you received)."""
     return _movements(db, product_id=product_id, warehouse_id=warehouse_id, kind=kind, actor=actor, reason=reason, q=q,
-                      since=since, until=until, before_id=before_id, limit=limit)
+                      since=since, until=until, before_id=before_id, limit=limit, guest=me.is_guest)
 
 
 # --- CSV --------------------------------------------------------------------------------------

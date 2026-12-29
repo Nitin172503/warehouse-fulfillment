@@ -19,6 +19,7 @@ import jwt
 from fastapi import Depends, HTTPException, Request, WebSocket, status
 from sqlalchemy.orm import Session
 
+from . import guest
 from .config import get_settings
 from .db import get_db
 from .models import ROLE_RANK, Role, User
@@ -62,13 +63,32 @@ def create_token(user: User) -> str:
     return jwt.encode(payload, s.secret_key, algorithm=ALGORITHM)
 
 
-def _user_from_token(token: str | None, db: Session) -> User | None:
+def create_guest_token() -> str:
+    now = int(time.time())
+    return jwt.encode({"sub": guest.GUEST_SUBJECT, "iat": now, "exp": now + guest.GUEST_MINUTES * 60},
+                      get_settings().secret_key, algorithm=ALGORITHM)
+
+
+def _payload(token: str | None) -> dict | None:
     if not token:
         return None
     try:
-        payload = jwt.decode(token, get_settings().secret_key, algorithms=[ALGORITHM])
+        return jwt.decode(token, get_settings().secret_key, algorithms=[ALGORITHM])
     except jwt.PyJWTError:
         return None
+
+
+def is_guest_request(request: Request) -> bool:
+    payload = _payload(_token_from(request.headers, request.cookies))
+    return bool(payload and payload.get("sub") == guest.GUEST_SUBJECT)
+
+
+def _user_from_token(token: str | None, db: Session) -> User | None:
+    payload = _payload(token)
+    if not payload:
+        return None
+    if payload.get("sub") == guest.GUEST_SUBJECT:
+        return guest.guest_user() if guest.allowed(db) else None  # switching it off ends guest visits at once
     user = db.get(User, int(payload.get("sub", 0)))
     if not user or not user.is_active or not user.approved:
         return None

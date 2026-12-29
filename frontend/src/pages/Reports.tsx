@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Printer } from "lucide-react";
 import { api } from "../api";
+import { useAuth } from "../auth";
 import { LineChart } from "../components/LineChart";
 import { ErrorBox, Kpi, PageHead, Segmented, Spinner } from "../components/ui";
 import { fmtCompact, fmtDay, fmtDuration, fmtInt, fmtMoney } from "../format";
@@ -15,9 +16,11 @@ interface Report {
   top_products: { sku: string; name: string; units: number; orders: number; value: number }[];
 }
 
-const Csv = ({ days, what, label = "CSV" }: { days: number; what: string; label?: string }) => (
-  <a className="btn sm no-print" href={`/api/reports/export?days=${days}&what=${what}`}><Download />{label}</a>
-);
+const Csv = ({ days, what, label = "CSV" }: { days: number; what: string; label?: string }) => {
+  const { user } = useAuth();
+  if (user?.guest) return null; // downloads are for people with an account
+  return <a className="btn sm no-print" href={`/api/reports/export?days=${days}&what=${what}`}><Download />{label}</a>;
+};
 
 /** Reports for managers: stock value, shipping speed per site, count accuracy, best sellers. */
 export function ReportsPage() {

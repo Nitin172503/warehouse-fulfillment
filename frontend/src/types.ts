@@ -1,6 +1,8 @@
 export type Role = "viewer" | "operator" | "manager" | "admin";
 
 export interface User {
+  /** Looking around without an account: view only, personal details removed by the server. */
+  guest: boolean;
   id: number;
   email: string;
   name: string;
@@ -23,7 +25,7 @@ export interface Home { role: Role; tasks: HomeTask[]; setup: { items: SetupItem
 export interface SearchHit { id: number; label: string; sub: string; link: string }
 export interface SearchResults { orders: SearchHit[]; products: SearchHit[]; bins: SearchHit[]; people: SearchHit[] }
 
-export interface AuthConfig { demo: boolean; allow_signup: boolean; role_labels: Record<Role, string>; demo_accounts: { email: string; name: string; role: Role }[]; demo_password: string | null }
+export interface AuthConfig { demo: boolean; allow_signup: boolean; allow_guest: boolean; role_labels: Record<Role, string>; demo_accounts: { email: string; name: string; role: Role }[]; demo_password: string | null }
 export interface OneTimeLink { url: string; expires_at: string; kind: "invite" | "reset"; emailed?: boolean }
 
 export type OrderStatus = "allocated" | "picking" | "backordered" | "picked" | "shipped" | "cancelled";
@@ -41,7 +43,7 @@ export interface OrderSummary {
   customer_id?: number | null;
   status: OrderStatus;
   source: string;
-  destination: { x: number; y: number };
+  destination: { x: number; y: number } | null; // null for guests
   created_at: string;
   picked_at: string | null;
   shipped_at: string | null;

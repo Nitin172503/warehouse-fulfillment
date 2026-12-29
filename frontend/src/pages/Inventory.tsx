@@ -16,7 +16,7 @@ type SortKey = "name" | "available" | "on_order" | "forecast_7d" | "days_of_cove
 export function InventoryPage() {
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") as Tab) || "stock";
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const [importing, setImporting] = useState(() => params.get("import") === "1");
   const [exportOpen, setExportOpen] = useState(false);
   const { data: inv } = useQuery({ queryKey: ["inventory"], queryFn: () => api<{ warehouses: { id: number; code: string; online: boolean }[]; items: InventoryRow[] }>("/api/inventory") });
@@ -33,14 +33,14 @@ export function InventoryPage() {
         subtitle={totals ? `${fmtMoney(totals.value)} of stock across ${inv!.warehouses.length} sites · ${totals.low} product${totals.low === 1 ? "" : "s"} low or out` : undefined}
         actions={<>
           <ScanBox onBin={(id) => set({ tab: "bins", bin: String(id) })} />
-          <div style={{ position: "relative" }}>
+          {!user?.guest && <div style={{ position: "relative" }}>
             <button className="btn" onClick={() => setExportOpen((o) => !o)} aria-expanded={exportOpen}><Download />Export</button>
             {exportOpen && <div className="popover right" onMouseLeave={() => setExportOpen(false)}>
               <a href="/api/inventory/export?what=stock" onClick={() => setExportOpen(false)}>Stock per product (CSV)</a>
               <a href="/api/inventory/export?what=bins" onClick={() => setExportOpen(false)}>Stock per bin (CSV)</a>
               <a href="/api/inventory/export?what=movements" onClick={() => setExportOpen(false)}>Stock movements (CSV)</a>
             </div>}
-          </div>
+          </div>}
           {can("manager") && <button className="btn" onClick={() => setImporting(true)}><Upload />Import counts</button>}
         </>} />
       <Alerts />

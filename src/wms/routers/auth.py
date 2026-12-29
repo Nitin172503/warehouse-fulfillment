@@ -16,25 +16,25 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from .. import audit
+from .. import audit, guest
 from ..config import get_settings
 from ..db import emit, get_db, utcnow
 from ..models import AuthToken, Role, SystemSetting, User
 from ..roles import role_labels, set_role_labels
 from ..schemas import (ApproveIn, AuthSettingsIn, ForgotIn, LoginIn, PasswordChangeIn, ProfileIn, RedeemIn,
                        RoleLabelsIn, SignupIn, UserCreateIn, UserUpdateIn, iso, user_out)
-from ..security import (COOKIE, LINK_LIFETIME, NO_PASSWORD, create_token, current_user, hash_link_token,
+from ..security import (COOKIE, LINK_LIFETIME, NO_PASSWORD, create_guest_token, create_token, current_user, hash_link_token,
                         hash_password, new_link_token, require, throttle, verify_password)
 from ..services import email
 from ..services.seed import DEMO_PASSWORD, DEMO_USERS
 
 router = APIRouter(prefix="/api", tags=["auth & users"])
-AUTH_SETTINGS_KEY = "auth_settings"
+AUTH_SETTINGS_KEY = guest.AUTH_SETTINGS_KEY
 
 
 def auth_settings(db: Session) -> dict:
     row = db.get(SystemSetting, AUTH_SETTINGS_KEY)
-    return {"allow_signup": True, "daily_summary": True, **(row.value if row and isinstance(row.value, dict) else {})}
+    return {"allow_signup": True, "allow_guest": False, "daily_summary": True, **(row.value if row and isinstance(row.value, dict) else {})}
 
 
 def is_demo_account(user: User) -> bool:
@@ -95,7 +95,8 @@ def _ip(request: Request) -> str:
 def auth_config(db: Session = Depends(get_db)):
     """What the sign-in pages need to know (demo accounts are listed only in demo mode)."""
     s = get_settings()
-    return {"demo": s.demo, "allow_signup": auth_settings(db)["allow_signup"], "role_labels": role_labels(db),
+    prefs = auth_settings(db)
+    return {"demo": s.demo, "allow_signup": prefs["allow_signup"], "allow_guest": prefs["allow_guest"], "role_labels": role_labels(db),
             "demo_accounts": [{"email": e, "name": n, "role": r.value} for e, n, r in DEMO_USERS] if s.demo else [],
             "demo_password": DEMO_PASSWORD if s.demo else None}
 
@@ -121,6 +122,16 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     db.commit()
     set_session(response, user)
     return {"user": user_out(user)}
+
+
+@router.post("/auth/guest")
+def guest_session(response: Response, db: Session = Depends(get_db)):
+    """Look around without an account: view only, with personal details removed (see guest.py)."""
+    if not guest.allowed(db):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Guest access is turned off. Sign in or request an account.")
+    response.set_cookie(COOKIE, create_guest_token(), max_age=guest.GUEST_MINUTES * 60, httponly=True,
+                        samesite="lax", secure=get_settings().cookie_secure, path="/")
+    return {"user": user_out(guest.guest_user())}
 
 
 @router.post("/auth/logout")
@@ -402,6 +413,7 @@ def update_auth_settings(body: AuthSettingsIn, admin: User = Depends(require(Rol
         row.value = merged
     audit.record(db, "settings.auth", "settings", AUTH_SETTINGS_KEY,
                  f"{admin.email} updated sign-in settings: account requests {'on' if merged['allow_signup'] else 'off'}, "
+                 f"guest access {'on' if merged['allow_guest'] else 'off'}, "
                  f"daily summary {'on' if merged.get('daily_summary', True) else 'off'}", user=admin)
     db.commit()
     return merged

@@ -122,7 +122,7 @@ function OrderDrawer({ id, onClose }: { id: number; onClose: () => void }) {
         <dt>Customer</dt><dd>{o.customer_id ? <Link to={`/customers?id=${o.customer_id}`}>{o.customer}</Link> : o.customer}</dd>
         <dt>Placed</dt><dd>{fmtDateTime(o.created_at)}</dd>
         <dt>Shipped</dt><dd>{o.shipped_at ? `${fmtDateTime(o.shipped_at)} (${fmtDuration((new Date(o.shipped_at).getTime() - new Date(o.created_at).getTime()) / 1000)})` : "Not yet"}</dd>
-        <dt>Destination</dt><dd>({o.destination.x.toFixed(0)}, {o.destination.y.toFixed(0)}) on the delivery map</dd>
+        {o.destination && <><dt>Destination</dt><dd>({o.destination.x.toFixed(0)}, {o.destination.y.toFixed(0)}) on the delivery map</dd></>}
         <dt>Rerouted</dt><dd>{o.reroute_count ? `${o.reroute_count} time${o.reroute_count > 1 ? "s" : ""}` : "No"}</dd>
       </dl>
       <h4>Items</h4>
